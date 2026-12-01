@@ -120,16 +120,22 @@ structure is an improvement on it. The problem is length.
 - **One document, one decision.** Anything still relevant after this merges
   is an issue, not a comment.
 
-Sign anything posted to GitHub on someone's behalf:
+Sign anything posted to GitHub on someone's behalf: pull request
+descriptions, issues, comments and release notes. Put the signature at the
+end of a pull request description or release notes, below a line holding
+only `---`, and on its own line at the top of anything else:
 
 ```
-*Posted by <agent> on @<user>'s behalf.*
+*Posted by <agent> on @<user>'s behalf*
 ```
 
-Name the agent, not the vendor: `Claude Code`, `Codex`, and so on.
+That signature is only accurate when the user gave no significant input on
+the content. When the text grew out of the user's own draft or substantial
+direction, sign it instead with:
 
-- Put the signature on the first line of a comment, including reviews,
-  replies and `Testing` comments, followed by a blank line.
-- Put it at the end of a pull request description, issue or release
-  notes, after a `---` line.
-- Add no other attribution, such as a `Generated with Claude Code` line.
+```
+*Drafted by @<user> and <agent> together*
+```
+
+Name the agent, not the vendor: `Claude Code`, `Codex`, and so on. Add no
+other attribution, such as a `Generated with Claude Code` line.
