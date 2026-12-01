@@ -123,10 +123,13 @@ structure is an improvement on it. The problem is length.
 Sign anything posted to GitHub on someone's behalf:
 
 ```
----
-
-*Posted by <agent> on @<user>'s behalf. The testing, analysis and wording
-above are AI-authored; please check them accordingly.*
+*Posted by <agent> on @<user>'s behalf.*
 ```
 
 Name the agent, not the vendor: `Claude Code`, `Codex`, and so on.
+
+- Put the signature on the first line of a comment, including reviews,
+  replies and `Testing` comments, followed by a blank line.
+- Put it at the end of a pull request description, issue or release
+  notes, after a `---` line.
+- Add no other attribution, such as a `Generated with Claude Code` line.
