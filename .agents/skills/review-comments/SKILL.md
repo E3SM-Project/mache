@@ -15,6 +15,9 @@ The reader is deciding what to change.
 - Use a list in the body only for requests that span files.
 - No section on what already works. One line for all of it, if any.
 - Say what you could not check.
+- Start the review body, and each reply, with the signature from
+  `AGENTS.md` on its own line. Inline comments in the same review are
+  covered by the body's.
 
 ## Calibration
 

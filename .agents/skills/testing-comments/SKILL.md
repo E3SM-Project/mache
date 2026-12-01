@@ -17,6 +17,8 @@ the comment and leave its checklist line unticked.
 - Use a table only when there are several runs to compare.
 - Do not restate in prose what a table or a pasted result already shows.
 - Failures unrelated to the branch go under their own heading at the end.
+- Start with the signature from `AGENTS.md` on its own line, above the
+  `## Testing` heading.
 
 ## Calibration
 
