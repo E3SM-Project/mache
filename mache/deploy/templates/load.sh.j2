@@ -260,6 +260,16 @@ if [[ -n "${MACHE_DEPLOY_RUNTIME_VERSION_CMD:-}" ]]; then
   echo "  Verified version ${runtime_version}."
 fi
 
+# Unload python/conda modules so that compiler module switches in the
+# spack or target load snippet cannot prepend a system python ahead of pixi.
+# This must happen before pixi activation: unloading a conda module (e.g.
+# NERSC's) runs `conda deactivate`, which would otherwise undo the activation
+# below and clear CONDA_PREFIX.
+if command -v module >/dev/null 2>&1; then
+  module unload python >/dev/null 2>&1 || true
+  module unload conda >/dev/null 2>&1 || true
+fi
+
 {% if login_pixi_toml -%}
 echo "loading ${MACHE_DEPLOY_ACTIVE_ENV_KIND} pixi env..."
 {% else -%}
@@ -283,13 +293,6 @@ echo "   pixi env loaded."
 # paths and fail to link.  Conda packages have absolute prefixes written in
 # at install time, so they do not need define-prefix either.
 export PKG_CONFIG_DONT_DEFINE_PREFIX=1
-
-# Unload python/conda modules so that compiler module switches in the
-# spack or target load snippet cannot prepend a system python ahead of pixi.
-if command -v module >/dev/null 2>&1; then
-  module unload python >/dev/null 2>&1 || true
-  module unload conda >/dev/null 2>&1 || true
-fi
 
 # Spack activation (optional)
 {% if spack_activation -%}
