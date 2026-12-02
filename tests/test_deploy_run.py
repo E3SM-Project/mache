@@ -1657,20 +1657,27 @@ _requires_bash = pytest.mark.skipif(
 def _write_posix_probe_load_script(tmp_path: Path) -> Path:
     """Render a load script whose activation needs non-POSIX bash."""
 
+    # A stand-in for pixi whose `shell-hook` output uses process substitution,
+    # the way the bash-completion files in a real deployed environment do.
+    return _write_fake_pixi_load_script(
+        tmp_path,
+        shell_hook='while read -r _line; do :; done < <(printf "hook\\n")',
+    )
+
+
+def _write_fake_pixi_load_script(tmp_path: Path, shell_hook: str) -> Path:
+    """Render a load script for a fake pixi that prints ``shell_hook``."""
+
     prefix = tmp_path / 'compute'
     (prefix / '.pixi' / 'envs' / 'default' / 'conda-meta').mkdir(parents=True)
     (prefix / '.pixi' / 'envs' / 'default' / 'conda-meta' / 'pixi').write_text(
         '{}\n', encoding='utf-8'
     )
 
-    # A stand-in for pixi whose `shell-hook` output uses process substitution,
-    # the way the bash-completion files in a real deployed environment do.
     pixi = tmp_path / 'bin' / 'pixi'
     pixi.parent.mkdir(parents=True, exist_ok=True)
     pixi.write_text(
-        '#!/bin/bash\n'
-        "printf '%s\\n' 'while read -r _line; do :; done "
-        '< <(printf "hook\\\\n")\'\n',
+        f'#!/bin/bash\nprintf "%s\\n" {shlex.quote(shell_hook)}\n',
         encoding='utf-8',
     )
     pixi.chmod(0o755)
@@ -1765,3 +1772,38 @@ def test_load_script_disables_pkgconf_define_prefix(
 
     assert result.returncode == 0, result.stderr
     assert 'PKGCONF=1' in result.stdout
+
+
+@_requires_bash
+def test_load_script_unloads_conda_module_before_activating_pixi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('CONDA_PREFIX', raising=False)
+    env_prefix = tmp_path / 'compute' / '.pixi' / 'envs' / 'default'
+    script_path = _write_fake_pixi_load_script(
+        tmp_path,
+        shell_hook=f'export CONDA_PREFIX={shlex.quote(str(env_prefix))}',
+    )
+
+    # Unloading a conda module (e.g. NERSC's) runs `conda deactivate`, which
+    # clears CONDA_PREFIX.  That must not undo the pixi activation.
+    fake_module = (
+        'module() { '
+        'if [[ "$1" == unload && "$2" == conda ]]; then unset CONDA_PREFIX; '
+        'fi; }'
+    )
+    result = subprocess.run(
+        [
+            str(_BASH),
+            '-c',
+            f'{fake_module}; source {shlex.quote(str(script_path))} && '
+            'echo "CONDA_PREFIX=${CONDA_PREFIX:-unset}"',
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f'CONDA_PREFIX={env_prefix}' in result.stdout
