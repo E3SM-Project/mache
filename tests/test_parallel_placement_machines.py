@@ -18,6 +18,7 @@ import pytest
 
 from mache import MachineInfo
 from mache.parallel import PlacementSupport, ResourcePlacement
+from mache.parallel.flux import FluxSystem
 from mache.parallel.pbs import PbsSystem
 from mache.parallel.single_node import SingleNodeSystem
 from mache.parallel.slurm import SlurmSystem
@@ -95,6 +96,13 @@ def _get_system(
             lambda executable: executable.endswith('mpiexec'),
         )
         return PbsSystem(config)
+
+    if system_name == 'flux':
+        monkeypatch.setenv('FLUX_ENCLOSING_ID', 'f3oQqL9R6GJ3')
+        monkeypatch.setattr(
+            'mache.parallel.flux._get_subprocess_int', lambda args: 2
+        )
+        return FluxSystem(config)
 
     if system_name == 'single_node':
         monkeypatch.setattr(
