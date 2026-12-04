@@ -401,6 +401,55 @@ class ParallelSystem:
                 f'placement.'
             )
 
+    def _is_cpu_only_on_gpu_machine(
+        self, gpus_per_task: int, placement: ResourcePlacement | None
+    ) -> bool:
+        """
+        Check whether a launch uses no GPUs on a machine that has them.
+
+        A placement carries the launch's GPUs as a total, and supersedes
+        ``gpus_per_task`` when it is given.
+        """
+        if placement is not None:
+            launch_gpus = placement.gpus
+        else:
+            launch_gpus = gpus_per_task
+        return launch_gpus == 0 and (self.gpus_per_node or 0) > 0
+
+    def _get_max_tasks_per_node(
+        self,
+        gpus_per_task: int,
+        placement: ResourcePlacement | None,
+        system_name: str,
+    ) -> int:
+        """
+        Get the most MPI tasks a launch may put on one node.
+
+        ``max_mpi_tasks_per_node`` caps every launch on a machine without
+        GPUs. A machine with GPUs sets it to one task per GPU (or per tile),
+        which is a cap for the launches that use them. A launch that uses
+        none is held only to the node's cores. Inside jobs allocated with
+        ``--gpus-per-node`` on Frontier and Perlmutter GPU, and with
+        ``select=N`` on Aurora, a CPU-only launch put 32 tasks on each of
+        two nodes and ran beside a GPU launch on the same node, so the job
+        itself does not fix the tasks per node.
+        """
+        # default=None so an absent option raises below: get_config_int
+        # defaults to 0, which would cap the launch at no tasks at all
+        max_mpi_tasks_per_node = self.get_config_int(
+            'max_mpi_tasks_per_node', default=None
+        )
+        if max_mpi_tasks_per_node is None:
+            raise ValueError(
+                f'max_mpi_tasks_per_node must be set in the config for the '
+                f'{system_name} system.'
+            )
+        if self._is_cpu_only_on_gpu_machine(gpus_per_task, placement):
+            # a config that allows more tasks than cores, for hyperthreading,
+            # keeps doing so
+            return max(max_mpi_tasks_per_node, self.cores_per_node or 0)
+        return max_mpi_tasks_per_node
+
     def get_config(self, key: str, default: Any = None) -> Any:
         """Get a config value from the parallel configs."""
         return self.parallel_configs.get(key, default)

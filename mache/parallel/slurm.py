@@ -16,6 +16,7 @@ from mache.parallel.placement import (
     ResourcePlacement,
     check_one_list_serves_every_node,
     cpu_mask,
+    keeps_cpu_only_binding,
     names_resources,
     split_cores_by_node,
 )
@@ -592,17 +593,9 @@ class SlurmSystem(ParallelSystem):
         """Get the parallel command-line arguments related to resources."""
         self._check_placement_supported(placement)
 
-        # default=None so an absent option reaches the check below:
-        # get_config_int defaults to 0, which would cap the launch at no
-        # tasks at all instead of raising
-        max_mpi_tasks_per_node = self.get_config_int(
-            'max_mpi_tasks_per_node', default=None
+        max_tasks_per_node = self._get_max_tasks_per_node(
+            gpus_per_task, placement, 'slurm'
         )
-        if max_mpi_tasks_per_node is None:
-            raise ValueError(
-                'max_mpi_tasks_per_node must be set in the config for the '
-                'slurm system.'
-            )
 
         nodes = self.nodes
         if nodes is None:
@@ -613,13 +606,13 @@ class SlurmSystem(ParallelSystem):
             launch_nodes = available_nodes
         else:
             available_nodes = nodes
-            launch_nodes = _ceil_division(ntasks, max_mpi_tasks_per_node)
+            launch_nodes = _ceil_division(ntasks, max_tasks_per_node)
 
         tasks_per_node = _ceil_division(ntasks, available_nodes)
-        if tasks_per_node > max_mpi_tasks_per_node:
+        if tasks_per_node > max_tasks_per_node:
             raise ValueError(
                 f'Calculated tasks_per_node ({tasks_per_node}) exceeds the '
-                f'max_mpi_tasks_per_node ({max_mpi_tasks_per_node}).  You '
+                f'maximum for this launch ({max_tasks_per_node}).  You '
                 f'likely need to allocate more nodes.'
             )
 
@@ -640,7 +633,12 @@ class SlurmSystem(ParallelSystem):
                 gpus_per_task_flag = '--gpus-per-task'
             parallel_args.extend([gpus_per_task_flag, f'{gpus_per_task}'])
 
-        parallel_args.extend(self._get_binding_args(placement))
+        parallel_args.extend(
+            self._get_binding_args(
+                placement,
+                self._is_cpu_only_on_gpu_machine(gpus_per_task, placement),
+            )
+        )
 
         if placement is not None:
             # a placement already says which nodes and how many cores a
@@ -659,7 +657,7 @@ class SlurmSystem(ParallelSystem):
         distribution_type = self.get_config('placement')
         if distribution_type is not None and distribution_type != '':
             parallel_args.extend(
-                ['-m', f'{distribution_type}={max_mpi_tasks_per_node}']
+                ['-m', f'{distribution_type}={max_tasks_per_node}']
             )
         return parallel_args
 
@@ -779,7 +777,9 @@ class SlurmSystem(ParallelSystem):
         )
 
     def _get_binding_args(
-        self, placement: ResourcePlacement | None
+        self,
+        placement: ResourcePlacement | None,
+        cpu_only_on_gpu_machine: bool,
     ) -> List[str]:
         """Get the binding arguments the machine's config asks for."""
         binding_args = []
@@ -789,6 +789,10 @@ class SlurmSystem(ParallelSystem):
                 continue
             if placement is not None and not self._keeps_binding(
                 option, value, placement
+            ):
+                continue
+            if cpu_only_on_gpu_machine and not keeps_cpu_only_binding(
+                option, value
             ):
                 continue
             flag = f'--{option.replace("_", "-")}'

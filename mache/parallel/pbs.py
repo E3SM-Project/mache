@@ -13,6 +13,7 @@ from mache.parallel.placement import (
     ResourcePlacement,
     check_one_list_serves_every_node,
     gpu_ids_by_node,
+    keeps_cpu_only_binding,
     names_resources,
     split_cores_by_node,
     split_gpus_by_node,
@@ -369,17 +370,9 @@ class PbsSystem(ParallelSystem):
         if nodes is None:
             raise ValueError('Node count is not set for the pbs system.')
 
-        # default=None so an absent option reaches the check below:
-        # get_config_int defaults to 0, which would cap the launch at no
-        # tasks at all instead of raising
-        max_mpi_tasks_per_node = self.get_config_int(
-            'max_mpi_tasks_per_node', default=None
+        max_tasks_per_node = self._get_max_tasks_per_node(
+            gpus_per_task, placement, 'pbs'
         )
-        if max_mpi_tasks_per_node is None:
-            raise ValueError(
-                'max_mpi_tasks_per_node must be set in the config for the pbs '
-                'system.'
-            )
 
         if placement is not None and len(placement.nodes) > 0:
             available_nodes = len(placement.nodes)
@@ -387,16 +380,16 @@ class PbsSystem(ParallelSystem):
             available_nodes = nodes
 
         tasks_per_node = _ceil_division(ntasks, available_nodes)
-        if tasks_per_node > max_mpi_tasks_per_node:
+        if tasks_per_node > max_tasks_per_node:
             raise ValueError(
                 f'Calculated tasks_per_node ({tasks_per_node}) exceeds the '
-                f'max_mpi_tasks_per_node ({max_mpi_tasks_per_node}).  You '
+                f'maximum for this launch ({max_tasks_per_node}).  You '
                 f'likely need to allocate more nodes.'
             )
         if placement is None or len(placement.nodes) == 0:
             # nothing says which hosts this launch gets, so pack each one as
             # full as the machine allows and let PBS choose them
-            tasks_per_node = min(ntasks, max_mpi_tasks_per_node)
+            tasks_per_node = min(ntasks, max_tasks_per_node)
         # a placement's core sets are per node, and which cores a task gets
         # depends on which host it lands on, so a placed launch has to spread
         # its tasks over the hosts it named rather than filling the first
@@ -421,9 +414,16 @@ class PbsSystem(ParallelSystem):
         ):
             parallel_args.extend([gpus_per_task_flag, f'{gpus_per_task}'])
 
+        cpu_only_on_gpu_machine = self._is_cpu_only_on_gpu_machine(
+            gpus_per_task, placement
+        )
         for option in BINDING_OPTIONS:
             value = self.get_config(option)
             if value is None or value == '':
+                continue
+            if cpu_only_on_gpu_machine and not keeps_cpu_only_binding(
+                option, value
+            ):
                 continue
             if placement is not None and (
                 names_resources(value) or option in ('cpu_bind', 'gpu_bind')
