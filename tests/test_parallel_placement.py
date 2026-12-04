@@ -762,7 +762,8 @@ def test_pals_numbers_devices_from_zero_by_default(monkeypatch):
     assert _get_flag_value(args, '--env') == 'CUDA_VISIBLE_DEVICES=3'
 
 
-def test_pals_makes_no_gpus_explicit(monkeypatch):
+def test_pals_sets_no_visible_devices_without_gpus(monkeypatch):
+    """An empty ZE_AFFINITY_MASK broke MPICH's GPU setup on Aurora."""
     system = _get_pbs_system(
         monkeypatch,
         gpus_per_node='4',
@@ -772,7 +773,7 @@ def test_pals_makes_no_gpus_explicit(monkeypatch):
     args = system._get_parallel_args(
         cpus_per_task=1, gpus_per_task=0, ntasks=2, placement=placement
     )
-    assert _get_flag_value(args, '--env') == 'CUDA_VISIBLE_DEVICES='
+    assert '--env' not in args
 
 
 def test_pals_refuses_to_choose_gpus(monkeypatch):

@@ -640,6 +640,12 @@ class SlurmSystem(ParallelSystem):
             )
         )
 
+        launch_env = self._get_cpu_only_launch_env(gpus_per_task, placement)
+        if len(launch_env) > 0:
+            # ALL keeps the rest of the caller's environment, which is
+            # srun's default without --export
+            parallel_args.append(f'--export=ALL,{",".join(launch_env)}')
+
         if placement is not None:
             # a placement already says which nodes and how many cores a
             # launch gets, so the machine's way of spreading a launch over a

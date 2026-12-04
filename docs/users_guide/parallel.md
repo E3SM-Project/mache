@@ -74,6 +74,16 @@ devices, since those describe one task per GPU. Binding policies such as
 `cores` or `threads` still apply. On a machine without GPUs,
 `max_mpi_tasks_per_node` caps every launch.
 
+A GPU build's environment usually turns on GPU-aware MPI, which tools built
+without it, such as `mbtempest`, cannot start under. `cpu_only_launch_env`, a
+comma-separated list of `NAME=value`, is the environment a launch without GPUs
+gets on a machine with GPUs: for example `MPICH_GPU_SUPPORT_ENABLED=0` for
+Cray MPICH, or `MPIR_CVAR_ENABLE_GPU=0` for MPICH on Aurora. It is passed as
+`--export=ALL,NAME=value` to `srun` and as `--env NAME=value` to PALS
+`mpiexec`. A placed launch without GPUs on a PBS machine also no longer sets
+`gpu_visible_devices_var`, since an empty `ZE_AFFINITY_MASK` broke MPICH's GPU
+setup on Aurora.
+
 ## Hyperthreading
 
 `mache.parallel` does not currently have a dedicated

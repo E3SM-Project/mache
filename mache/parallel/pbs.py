@@ -434,6 +434,8 @@ class PbsSystem(ParallelSystem):
                 # list would contradict it
                 continue
             parallel_args.extend([f'--{option.replace("_", "-")}', value])
+        for setting in self._get_cpu_only_launch_env(gpus_per_task, placement):
+            parallel_args.extend(['--env', setting])
         return parallel_args
 
     def _get_placement_args(
@@ -539,39 +541,36 @@ class PbsSystem(ParallelSystem):
             return []
 
         if placement.gpus == 0:
-            # An explicit "no GPUs".  Unlike --gres=none on Slurm, this is
-            # not the thing that makes concurrency work here: PALS reserves
-            # nothing, so a launch that says nothing about GPUs does not
-            # block the next one.  It is belt and braces, and how much it
-            # actually hides has not been measured.  An empty
-            # CUDA_VISIBLE_DEVICES means "no devices", but an empty
-            # ZE_AFFINITY_MASK may instead mean "no mask", which is every
-            # tile.  Settling that takes two placed CPU-only launches on
-            # Aurora reporting what Level Zero sees.
-            value = ''
-        else:
-            if placement.gpu_ids is None:
+            # Nothing is set for a launch without GPUs.  PALS reserves
+            # nothing, so saying "no GPUs" is not what lets launches run at
+            # once, and an empty value is not a safe way to say it: on
+            # Aurora, an empty ZE_AFFINITY_MASK made the GPU setup of the
+            # system MPICH fail an assertion in every rank of a CPU-only
+            # mbtempest, at 12 ranks and at 64, while the same launches
+            # without it ran.
+            return []
+        if placement.gpu_ids is None:
+            raise ValueError(
+                f'The placement asks for {placement.gpus} gpus but does '
+                f'not say which. This machine has no scheduler to assign '
+                f'them, so the caller -- which is the only thing that '
+                f'knows about every concurrent launch -- must set '
+                f'gpu_ids.'
+            )
+        devices = self._get_checked_devices(placement)
+        # one value serves every node, so every node has to want the
+        # same GPUs
+        gpu_ids = gpu_ids_by_node(placement) or ((),)
+        first = gpu_ids[0]
+        for index, node_gpu_ids in enumerate(gpu_ids[1:], 1):
+            if node_gpu_ids != first:
                 raise ValueError(
-                    f'The placement asks for {placement.gpus} gpus but does '
-                    f'not say which. This machine has no scheduler to assign '
-                    f'them, so the caller -- which is the only thing that '
-                    f'knows about every concurrent launch -- must set '
-                    f'gpu_ids.'
+                    f'This placement gives {placement.nodes[index]} GPUs '
+                    f'{list(node_gpu_ids)} and {placement.nodes[0]} GPUs '
+                    f'{list(first)}, but {variable} takes one value for '
+                    f'the whole launch.'
                 )
-            devices = self._get_checked_devices(placement)
-            # one value serves every node, so every node has to want the
-            # same GPUs
-            gpu_ids = gpu_ids_by_node(placement) or ((),)
-            first = gpu_ids[0]
-            for index, node_gpu_ids in enumerate(gpu_ids[1:], 1):
-                if node_gpu_ids != first:
-                    raise ValueError(
-                        f'This placement gives {placement.nodes[index]} GPUs '
-                        f'{list(node_gpu_ids)} and {placement.nodes[0]} GPUs '
-                        f'{list(first)}, but {variable} takes one value for '
-                        f'the whole launch.'
-                    )
-            value = ','.join(devices[gpu_id] for gpu_id in first)
+        value = ','.join(devices[gpu_id] for gpu_id in first)
 
         # `--env VAR=VAL` as two arguments, which is the form PALS's usage
         # text describes.  The `--env=VAR=VAL` form has never got as far as

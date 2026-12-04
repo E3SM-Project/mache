@@ -1,7 +1,8 @@
 """
 On a machine with GPUs, max_mpi_tasks_per_node is one task per GPU and caps
 only the launches that use GPUs.  A launch that uses none is held to the
-node's cores, and is given no binding that describes one task per GPU.
+node's cores, is given no binding that describes one task per GPU, and runs
+with the machine's cpu_only_launch_env, which turns off GPU-aware MPI.
 """
 
 from configparser import ConfigParser
@@ -40,6 +41,7 @@ def _get_frontier_like_system(monkeypatch, **parallel_items) -> SlurmSystem:
         'cpu_bind': 'threads',
         'gpu_bind': 'closest',
         'distribution': 'block:cyclic',
+        'cpu_only_launch_env': 'MPICH_GPU_SUPPORT_ENABLED=0',
     }
     items.update(parallel_items)
     monkeypatch.setenv('SLURM_JOB_ID', '12345')
@@ -69,7 +71,7 @@ def _get_pm_gpu_like_system(monkeypatch) -> SlurmSystem:
     return SlurmSystem(_get_config(items))
 
 
-def _get_aurora_like_system(monkeypatch) -> PbsSystem:
+def _get_aurora_like_system(monkeypatch, **parallel_items) -> PbsSystem:
     items = {
         'parallel_executable': 'mpiexec --label',
         'cpus_per_task_flag': '--depth',
@@ -80,7 +82,9 @@ def _get_aurora_like_system(monkeypatch) -> PbsSystem:
         'gpu_bind': AURORA_GPU_BIND,
         'mem_bind': AURORA_MEM_BIND,
         'gpu_visible_devices_var': 'ZE_AFFINITY_MASK',
+        'cpu_only_launch_env': 'MPIR_CVAR_ENABLE_GPU=0',
     }
+    items.update(parallel_items)
     monkeypatch.setenv('PBS_JOBID', '12345.server')
     monkeypatch.setattr(
         PbsSystem, '_get_node_count_from_qstat', lambda self: 2
@@ -260,3 +264,69 @@ def test_pbs_placed_cpu_only_launch_is_held_to_cores(monkeypatch):
     assert _get_flag_value(args, '--ppn') == '32'
     assert '--gpu-bind' not in args
     assert '--mem-bind' not in args
+
+
+def test_slurm_cpu_only_launch_turns_off_gpu_aware_mpi(monkeypatch):
+    """mbtempest aborted on Frontier with GPU support on and no GTL."""
+    system = _get_frontier_like_system(monkeypatch)
+    for placement in (None, _two_node_placement(32)):
+        args = system._get_parallel_args(
+            cpus_per_task=1, gpus_per_task=0, ntasks=64, placement=placement
+        )
+        assert '--export=ALL,MPICH_GPU_SUPPORT_ENABLED=0' in args
+
+
+def test_slurm_gpu_launch_keeps_gpu_aware_mpi(monkeypatch):
+    system = _get_frontier_like_system(monkeypatch)
+    args = system._get_parallel_args(
+        cpus_per_task=7, gpus_per_task=1, ntasks=16
+    )
+    assert not any(arg.startswith('--export') for arg in args)
+
+
+def test_slurm_machine_without_gpus_sets_no_launch_env(monkeypatch):
+    system = _get_frontier_like_system(
+        monkeypatch, gpus_per_node='0', max_mpi_tasks_per_node='56'
+    )
+    args = system._get_parallel_args(
+        cpus_per_task=1, gpus_per_task=0, ntasks=64
+    )
+    assert not any(arg.startswith('--export') for arg in args)
+
+
+def test_slurm_joins_several_launch_settings(monkeypatch):
+    system = _get_frontier_like_system(
+        monkeypatch, cpu_only_launch_env='A=0, B=1'
+    )
+    args = system._get_parallel_args(
+        cpus_per_task=1, gpus_per_task=0, ntasks=8
+    )
+    assert '--export=ALL,A=0,B=1' in args
+
+
+def test_malformed_launch_env_raises(monkeypatch):
+    system = _get_frontier_like_system(
+        monkeypatch, cpu_only_launch_env='MPICH_GPU_SUPPORT_ENABLED'
+    )
+    with pytest.raises(ValueError, match='NAME=value'):
+        system._get_parallel_args(cpus_per_task=1, gpus_per_task=0, ntasks=8)
+
+
+def test_pbs_cpu_only_launch_turns_off_gpu_aware_mpi(monkeypatch):
+    system = _get_aurora_like_system(monkeypatch)
+    for placement in (None, _two_node_placement(32)):
+        args = system._get_parallel_args(
+            cpus_per_task=1, gpus_per_task=0, ntasks=64, placement=placement
+        )
+        env_values = [
+            args[index + 1] for index, arg in enumerate(args) if arg == '--env'
+        ]
+        assert env_values == ['MPIR_CVAR_ENABLE_GPU=0']
+
+
+def test_pbs_gpu_launch_keeps_gpu_aware_mpi(monkeypatch):
+    system = _get_aurora_like_system(monkeypatch)
+    args = system._get_parallel_args(
+        cpus_per_task=8, gpus_per_task=1, ntasks=24
+    )
+    assert 'MPIR_CVAR_ENABLE_GPU=0' not in args

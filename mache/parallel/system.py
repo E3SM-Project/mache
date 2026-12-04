@@ -450,6 +450,32 @@ class ParallelSystem:
             return max(max_mpi_tasks_per_node, self.cores_per_node or 0)
         return max_mpi_tasks_per_node
 
+    def _get_cpu_only_launch_env(
+        self, gpus_per_task: int, placement: ResourcePlacement | None
+    ) -> List[str]:
+        """
+        Get the ``NAME=value`` settings for a launch that uses no GPUs on a
+        machine that has them.
+
+        A GPU build's environment turns on GPU-aware MPI, which a tool built
+        without it cannot start under: on Frontier, ``mbtempest`` aborted
+        with "GPU_SUPPORT_ENABLED is requested, but GTL library is not
+        linked" at any task count, and ran once ``MPICH_GPU_SUPPORT_ENABLED``
+        was 0. The ``cpu_only_launch_env`` option, a comma-separated list of
+        ``NAME=value``, says what turns it off.
+        """
+        if not self._is_cpu_only_on_gpu_machine(gpus_per_task, placement):
+            return []
+        settings = _parse_list(self.get_config('cpu_only_launch_env'))
+        for setting in settings:
+            name, equals, _ = setting.partition('=')
+            if equals == '' or name.strip() == '':
+                raise ValueError(
+                    f'cpu_only_launch_env must be a comma-separated list of '
+                    f'NAME=value, but has "{setting}".'
+                )
+        return settings
+
     def get_config(self, key: str, default: Any = None) -> Any:
         """Get a config value from the parallel configs."""
         return self.parallel_configs.get(key, default)
