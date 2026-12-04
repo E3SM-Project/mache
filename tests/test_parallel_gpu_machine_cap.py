@@ -266,42 +266,54 @@ def test_pbs_placed_cpu_only_launch_is_held_to_cores(monkeypatch):
     assert '--mem-bind' not in args
 
 
+def _get_command(system, gpus_per_task, ntasks, placement=None):
+    return system.get_parallel_command(
+        args=['mbtempest', '--weights'],
+        ntasks=ntasks,
+        cpus_per_task=1,
+        gpus_per_task=gpus_per_task,
+        placement=placement,
+    )
+
+
 def test_slurm_cpu_only_launch_turns_off_gpu_aware_mpi(monkeypatch):
-    """mbtempest aborted on Frontier with GPU support on and no GTL."""
+    """
+    mbtempest aborted on Frontier with GPU support on and no GTL, and
+    srun --export did not override the inherited setting.
+    """
     system = _get_frontier_like_system(monkeypatch)
     for placement in (None, _two_node_placement(32)):
-        args = system._get_parallel_args(
-            cpus_per_task=1, gpus_per_task=0, ntasks=64, placement=placement
-        )
-        assert '--export=ALL,MPICH_GPU_SUPPORT_ENABLED=0' in args
+        command = _get_command(system, 0, 64, placement)
+        assert command[-4:] == [
+            'env',
+            'MPICH_GPU_SUPPORT_ENABLED=0',
+            'mbtempest',
+            '--weights',
+        ]
+        assert not any(arg.startswith('--export') for arg in command)
 
 
 def test_slurm_gpu_launch_keeps_gpu_aware_mpi(monkeypatch):
     system = _get_frontier_like_system(monkeypatch)
-    args = system._get_parallel_args(
-        cpus_per_task=7, gpus_per_task=1, ntasks=16
-    )
-    assert not any(arg.startswith('--export') for arg in args)
+    command = _get_command(system, 1, 16)
+    assert 'env' not in command
+    assert command[-2:] == ['mbtempest', '--weights']
 
 
 def test_slurm_machine_without_gpus_sets_no_launch_env(monkeypatch):
     system = _get_frontier_like_system(
         monkeypatch, gpus_per_node='0', max_mpi_tasks_per_node='56'
     )
-    args = system._get_parallel_args(
-        cpus_per_task=1, gpus_per_task=0, ntasks=64
-    )
-    assert not any(arg.startswith('--export') for arg in args)
+    command = _get_command(system, 0, 64)
+    assert 'env' not in command
 
 
-def test_slurm_joins_several_launch_settings(monkeypatch):
+def test_several_launch_settings_are_all_set(monkeypatch):
     system = _get_frontier_like_system(
         monkeypatch, cpu_only_launch_env='A=0, B=1'
     )
-    args = system._get_parallel_args(
-        cpus_per_task=1, gpus_per_task=0, ntasks=8
-    )
-    assert '--export=ALL,A=0,B=1' in args
+    command = _get_command(system, 0, 8)
+    assert command[-5:] == ['env', 'A=0', 'B=1', 'mbtempest', '--weights']
 
 
 def test_malformed_launch_env_raises(monkeypatch):
@@ -309,24 +321,23 @@ def test_malformed_launch_env_raises(monkeypatch):
         monkeypatch, cpu_only_launch_env='MPICH_GPU_SUPPORT_ENABLED'
     )
     with pytest.raises(ValueError, match='NAME=value'):
-        system._get_parallel_args(cpus_per_task=1, gpus_per_task=0, ntasks=8)
+        _get_command(system, 0, 8)
 
 
 def test_pbs_cpu_only_launch_turns_off_gpu_aware_mpi(monkeypatch):
     system = _get_aurora_like_system(monkeypatch)
     for placement in (None, _two_node_placement(32)):
-        args = system._get_parallel_args(
-            cpus_per_task=1, gpus_per_task=0, ntasks=64, placement=placement
-        )
-        env_values = [
-            args[index + 1] for index, arg in enumerate(args) if arg == '--env'
+        command = _get_command(system, 0, 64, placement)
+        assert command[-4:] == [
+            'env',
+            'MPIR_CVAR_ENABLE_GPU=0',
+            'mbtempest',
+            '--weights',
         ]
-        assert env_values == ['MPIR_CVAR_ENABLE_GPU=0']
+        assert '--env' not in command
 
 
 def test_pbs_gpu_launch_keeps_gpu_aware_mpi(monkeypatch):
     system = _get_aurora_like_system(monkeypatch)
-    args = system._get_parallel_args(
-        cpus_per_task=8, gpus_per_task=1, ntasks=24
-    )
-    assert 'MPIR_CVAR_ENABLE_GPU=0' not in args
+    command = _get_command(system, 1, 24)
+    assert 'MPIR_CVAR_ENABLE_GPU=0' not in command

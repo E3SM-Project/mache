@@ -360,6 +360,12 @@ class ParallelSystem:
         )
         command.extend(parallel_args)
         command.extend(self._get_memory_args(memory_cap))
+        launch_env = self._get_cpu_only_launch_env(gpus_per_task, placement)
+        if len(launch_env) > 0:
+            # set by `env` in each task rather than by the launcher: on
+            # Frontier, `srun --export=ALL,VAR=0` left a VAR=1 inherited from
+            # the caller in place, in either order, while `env VAR=0` did not
+            command.extend(['env'] + launch_env)
         command.extend(args)
         return command
 
@@ -462,7 +468,8 @@ class ParallelSystem:
         with "GPU_SUPPORT_ENABLED is requested, but GTL library is not
         linked" at any task count, and ran once ``MPICH_GPU_SUPPORT_ENABLED``
         was 0. The ``cpu_only_launch_env`` option, a comma-separated list of
-        ``NAME=value``, says what turns it off.
+        ``NAME=value``, says what turns it off. They are set by ``env`` in
+        front of the command.
         """
         if not self._is_cpu_only_on_gpu_machine(gpus_per_task, placement):
             return []

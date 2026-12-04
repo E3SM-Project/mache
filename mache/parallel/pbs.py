@@ -434,8 +434,6 @@ class PbsSystem(ParallelSystem):
                 # list would contradict it
                 continue
             parallel_args.extend([f'--{option.replace("_", "-")}', value])
-        for setting in self._get_cpu_only_launch_env(gpus_per_task, placement):
-            parallel_args.extend(['--env', setting])
         return parallel_args
 
     def _get_placement_args(
