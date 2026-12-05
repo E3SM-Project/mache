@@ -24,6 +24,19 @@ def names_resources(value: str) -> bool:
     return value.startswith(_RESOURCE_PREFIXES)
 
 
+def keeps_cpu_only_binding(option: str, value: str) -> bool:
+    """
+    Check whether a config binding applies to a launch that uses no GPUs.
+
+    On a machine with GPUs the bindings describe a launch with one task per
+    GPU: a ``gpu_bind`` of any kind, and ``cpu_bind`` or ``mem_bind`` lists
+    with one entry per GPU. A launch without GPUs has no GPUs to bind, and
+    may put more tasks on a node than those lists have entries, so only the
+    CPU and memory binding policies such as ``cores`` apply to it.
+    """
+    return option != 'gpu_bind' and not names_resources(value)
+
+
 class PlacementSupport(Enum):
     """
     The mechanism a machine has for confining a launch to given resources.

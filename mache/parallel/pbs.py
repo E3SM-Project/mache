@@ -13,6 +13,7 @@ from mache.parallel.placement import (
     ResourcePlacement,
     check_one_list_serves_every_node,
     gpu_ids_by_node,
+    keeps_cpu_only_binding,
     names_resources,
     split_cores_by_node,
     split_gpus_by_node,
@@ -369,17 +370,9 @@ class PbsSystem(ParallelSystem):
         if nodes is None:
             raise ValueError('Node count is not set for the pbs system.')
 
-        # default=None so an absent option reaches the check below:
-        # get_config_int defaults to 0, which would cap the launch at no
-        # tasks at all instead of raising
-        max_mpi_tasks_per_node = self.get_config_int(
-            'max_mpi_tasks_per_node', default=None
+        max_tasks_per_node = self._get_max_tasks_per_node(
+            gpus_per_task, placement, 'pbs'
         )
-        if max_mpi_tasks_per_node is None:
-            raise ValueError(
-                'max_mpi_tasks_per_node must be set in the config for the pbs '
-                'system.'
-            )
 
         if placement is not None and len(placement.nodes) > 0:
             available_nodes = len(placement.nodes)
@@ -387,16 +380,16 @@ class PbsSystem(ParallelSystem):
             available_nodes = nodes
 
         tasks_per_node = _ceil_division(ntasks, available_nodes)
-        if tasks_per_node > max_mpi_tasks_per_node:
+        if tasks_per_node > max_tasks_per_node:
             raise ValueError(
                 f'Calculated tasks_per_node ({tasks_per_node}) exceeds the '
-                f'max_mpi_tasks_per_node ({max_mpi_tasks_per_node}).  You '
+                f'maximum for this launch ({max_tasks_per_node}).  You '
                 f'likely need to allocate more nodes.'
             )
         if placement is None or len(placement.nodes) == 0:
             # nothing says which hosts this launch gets, so pack each one as
             # full as the machine allows and let PBS choose them
-            tasks_per_node = min(ntasks, max_mpi_tasks_per_node)
+            tasks_per_node = min(ntasks, max_tasks_per_node)
         # a placement's core sets are per node, and which cores a task gets
         # depends on which host it lands on, so a placed launch has to spread
         # its tasks over the hosts it named rather than filling the first
@@ -421,9 +414,16 @@ class PbsSystem(ParallelSystem):
         ):
             parallel_args.extend([gpus_per_task_flag, f'{gpus_per_task}'])
 
+        cpu_only_on_gpu_machine = self._is_cpu_only_on_gpu_machine(
+            gpus_per_task, placement
+        )
         for option in BINDING_OPTIONS:
             value = self.get_config(option)
             if value is None or value == '':
+                continue
+            if cpu_only_on_gpu_machine and not keeps_cpu_only_binding(
+                option, value
+            ):
                 continue
             if placement is not None and (
                 names_resources(value) or option in ('cpu_bind', 'gpu_bind')
@@ -539,39 +539,36 @@ class PbsSystem(ParallelSystem):
             return []
 
         if placement.gpus == 0:
-            # An explicit "no GPUs".  Unlike --gres=none on Slurm, this is
-            # not the thing that makes concurrency work here: PALS reserves
-            # nothing, so a launch that says nothing about GPUs does not
-            # block the next one.  It is belt and braces, and how much it
-            # actually hides has not been measured.  An empty
-            # CUDA_VISIBLE_DEVICES means "no devices", but an empty
-            # ZE_AFFINITY_MASK may instead mean "no mask", which is every
-            # tile.  Settling that takes two placed CPU-only launches on
-            # Aurora reporting what Level Zero sees.
-            value = ''
-        else:
-            if placement.gpu_ids is None:
+            # Nothing is set for a launch without GPUs.  PALS reserves
+            # nothing, so saying "no GPUs" is not what lets launches run at
+            # once, and an empty value is not a safe way to say it: on
+            # Aurora, an empty ZE_AFFINITY_MASK made the GPU setup of the
+            # system MPICH fail an assertion in every rank of a CPU-only
+            # mbtempest, at 12 ranks and at 64, while the same launches
+            # without it ran.
+            return []
+        if placement.gpu_ids is None:
+            raise ValueError(
+                f'The placement asks for {placement.gpus} gpus but does '
+                f'not say which. This machine has no scheduler to assign '
+                f'them, so the caller -- which is the only thing that '
+                f'knows about every concurrent launch -- must set '
+                f'gpu_ids.'
+            )
+        devices = self._get_checked_devices(placement)
+        # one value serves every node, so every node has to want the
+        # same GPUs
+        gpu_ids = gpu_ids_by_node(placement) or ((),)
+        first = gpu_ids[0]
+        for index, node_gpu_ids in enumerate(gpu_ids[1:], 1):
+            if node_gpu_ids != first:
                 raise ValueError(
-                    f'The placement asks for {placement.gpus} gpus but does '
-                    f'not say which. This machine has no scheduler to assign '
-                    f'them, so the caller -- which is the only thing that '
-                    f'knows about every concurrent launch -- must set '
-                    f'gpu_ids.'
+                    f'This placement gives {placement.nodes[index]} GPUs '
+                    f'{list(node_gpu_ids)} and {placement.nodes[0]} GPUs '
+                    f'{list(first)}, but {variable} takes one value for '
+                    f'the whole launch.'
                 )
-            devices = self._get_checked_devices(placement)
-            # one value serves every node, so every node has to want the
-            # same GPUs
-            gpu_ids = gpu_ids_by_node(placement) or ((),)
-            first = gpu_ids[0]
-            for index, node_gpu_ids in enumerate(gpu_ids[1:], 1):
-                if node_gpu_ids != first:
-                    raise ValueError(
-                        f'This placement gives {placement.nodes[index]} GPUs '
-                        f'{list(node_gpu_ids)} and {placement.nodes[0]} GPUs '
-                        f'{list(first)}, but {variable} takes one value for '
-                        f'the whole launch.'
-                    )
-            value = ','.join(devices[gpu_id] for gpu_id in first)
+        value = ','.join(devices[gpu_id] for gpu_id in first)
 
         # `--env VAR=VAL` as two arguments, which is the form PALS's usage
         # text describes.  The `--env=VAR=VAL` form has never got as far as

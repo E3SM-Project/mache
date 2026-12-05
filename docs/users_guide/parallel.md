@@ -65,6 +65,26 @@ When `gpus_per_task > 0` is passed to `get_parallel_command()`:
 - `pbs` systems require a machine-specific `gpus_per_task_flag` to be set in
     config before a GPU-per-task argument is added.
 
+On a machine with GPUs (`gpus_per_node > 0`), `max_mpi_tasks_per_node` is
+normally one task per GPU, and it caps only the launches that use GPUs: a
+`gpus_per_task` above zero, or a placement with GPUs. A launch that uses no
+GPUs may put up to `cores_per_node` tasks on a node, and is given no
+`gpu_bind`, nor any `cpu_bind` or `mem_bind` that names specific cores or
+devices, since those describe one task per GPU. Binding policies such as
+`cores` or `threads` still apply. On a machine without GPUs,
+`max_mpi_tasks_per_node` caps every launch.
+
+A GPU build's environment usually turns on GPU-aware MPI, which tools built
+without it, such as `mbtempest`, cannot start under. `cpu_only_launch_env`, a
+comma-separated list of `NAME=value`, is the environment a launch without GPUs
+gets on a machine with GPUs: for example `MPICH_GPU_SUPPORT_ENABLED=0` for
+Cray MPICH, or `MPIR_CVAR_ENABLE_GPU=0` for MPICH on Aurora. It is set by
+`env NAME=value` in front of the command, because on Frontier
+`srun --export=ALL,NAME=value` did not override a value the caller's
+environment already had. A placed launch without GPUs on a PBS machine also
+no longer sets `gpu_visible_devices_var`, since an empty `ZE_AFFINITY_MASK`
+broke MPICH's GPU setup on Aurora.
+
 ## Hyperthreading
 
 `mache.parallel` does not currently have a dedicated
@@ -133,7 +153,9 @@ For `slurm` systems, mache supports two ways to control `srun -m`:
 - `distribution = <value>` passes a raw Slurm distribution string directly as
     `-m <value>`, for example `block:cyclic` or `block:block`
 - `placement = <value>` preserves mache's legacy behavior and expands to
-    `-m <value>=<max_mpi_tasks_per_node>`, for example `plane=56`
+    `-m <value>=<tasks>`, for example `plane=56`, where `<tasks>` is the most
+    tasks the launch may put on a node (see above for launches without GPUs on
+    a machine with GPUs)
 
 If both are present, `distribution` takes precedence. Prefer `distribution`
 for machines whose documented Slurm usage relies on explicit values like
