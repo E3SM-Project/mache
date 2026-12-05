@@ -479,6 +479,12 @@
         <span class="p">)</span>
         <span class="n">command</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">parallel_args</span><span class="p">)</span>
         <span class="n">command</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_memory_args</span><span class="p">(</span><span class="n">memory_cap</span><span class="p">))</span>
+        <span class="n">launch_env</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_cpu_only_launch_env</span><span class="p">(</span><span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">launch_env</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="c1"># set by `env` in each task rather than by the launcher: on</span>
+            <span class="c1"># Frontier, `srun --export=ALL,VAR=0` left a VAR=1 inherited from</span>
+            <span class="c1"># the caller in place, in either order, while `env VAR=0` did not</span>
+            <span class="n">command</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="s1">'env'</span><span class="p">]</span> <span class="o">+</span> <span class="n">launch_env</span><span class="p">)</span>
         <span class="n">command</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">args</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">command</span></div>
 
@@ -520,6 +526,82 @@
                 <span class="sa">f</span><span class="s1">' launcher. Check placement_support before passing a '</span>
                 <span class="sa">f</span><span class="s1">'placement.'</span>
             <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_is_cpu_only_on_gpu_machine</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">gpus_per_task</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">placement</span><span class="p">:</span> <span class="n">ResourcePlacement</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Check whether a launch uses no GPUs on a machine that has them.</span>
+
+<span class="sd">        A placement carries the launch's GPUs as a total, and supersedes</span>
+<span class="sd">        ``gpus_per_task`` when it is given.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">placement</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">launch_gpus</span> <span class="o">=</span> <span class="n">placement</span><span class="o">.</span><span class="n">gpus</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">launch_gpus</span> <span class="o">=</span> <span class="n">gpus_per_task</span>
+        <span class="k">return</span> <span class="n">launch_gpus</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">gpus_per_node</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_max_tasks_per_node</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">gpus_per_task</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="n">placement</span><span class="p">:</span> <span class="n">ResourcePlacement</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">system_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Get the most MPI tasks a launch may put on one node.</span>
+
+<span class="sd">        ``max_mpi_tasks_per_node`` caps every launch on a machine without</span>
+<span class="sd">        GPUs. A machine with GPUs sets it to one task per GPU (or per tile),</span>
+<span class="sd">        which is a cap for the launches that use them. A launch that uses</span>
+<span class="sd">        none is held only to the node's cores. Inside jobs allocated with</span>
+<span class="sd">        ``--gpus-per-node`` on Frontier and Perlmutter GPU, and with</span>
+<span class="sd">        ``select=N`` on Aurora, a CPU-only launch put 32 tasks on each of</span>
+<span class="sd">        two nodes and ran beside a GPU launch on the same node, so the job</span>
+<span class="sd">        itself does not fix the tasks per node.</span>
+<span class="sd">        """</span>
+        <span class="c1"># default=None so an absent option raises below: get_config_int</span>
+        <span class="c1"># defaults to 0, which would cap the launch at no tasks at all</span>
+        <span class="n">max_mpi_tasks_per_node</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_config_int</span><span class="p">(</span>
+            <span class="s1">'max_mpi_tasks_per_node'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">max_mpi_tasks_per_node</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s1">'max_mpi_tasks_per_node must be set in the config for the '</span>
+                <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">system_name</span><span class="si">}</span><span class="s1"> system.'</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_cpu_only_on_gpu_machine</span><span class="p">(</span><span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span><span class="p">):</span>
+            <span class="c1"># a config that allows more tasks than cores, for hyperthreading,</span>
+            <span class="c1"># keeps doing so</span>
+            <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">max_mpi_tasks_per_node</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cores_per_node</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">max_mpi_tasks_per_node</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_cpu_only_launch_env</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">gpus_per_task</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">placement</span><span class="p">:</span> <span class="n">ResourcePlacement</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Get the ``NAME=value`` settings for a launch that uses no GPUs on a</span>
+<span class="sd">        machine that has them.</span>
+
+<span class="sd">        A GPU build's environment turns on GPU-aware MPI, which a tool built</span>
+<span class="sd">        without it cannot start under: on Frontier, ``mbtempest`` aborted</span>
+<span class="sd">        with "GPU_SUPPORT_ENABLED is requested, but GTL library is not</span>
+<span class="sd">        linked" at any task count, and ran once ``MPICH_GPU_SUPPORT_ENABLED``</span>
+<span class="sd">        was 0. The ``cpu_only_launch_env`` option, a comma-separated list of</span>
+<span class="sd">        ``NAME=value``, says what turns it off. They are set by ``env`` in</span>
+<span class="sd">        front of the command.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_cpu_only_on_gpu_machine</span><span class="p">(</span><span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">settings</span> <span class="o">=</span> <span class="n">_parse_list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">get_config</span><span class="p">(</span><span class="s1">'cpu_only_launch_env'</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">setting</span> <span class="ow">in</span> <span class="n">settings</span><span class="p">:</span>
+            <span class="n">name</span><span class="p">,</span> <span class="n">equals</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">setting</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s1">'='</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">equals</span> <span class="o">==</span> <span class="s1">''</span> <span class="ow">or</span> <span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s1">''</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s1">'cpu_only_launch_env must be a comma-separated list of '</span>
+                    <span class="sa">f</span><span class="s1">'NAME=value, but has "</span><span class="si">{</span><span class="n">setting</span><span class="si">}</span><span class="s1">".'</span>
+                <span class="p">)</span>
+        <span class="k">return</span> <span class="n">settings</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Get a config value from the parallel configs."""</span>

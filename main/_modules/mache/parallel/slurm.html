@@ -116,6 +116,7 @@
     <span class="n">ResourcePlacement</span><span class="p">,</span>
     <span class="n">check_one_list_serves_every_node</span><span class="p">,</span>
     <span class="n">cpu_mask</span><span class="p">,</span>
+    <span class="n">keeps_cpu_only_binding</span><span class="p">,</span>
     <span class="n">names_resources</span><span class="p">,</span>
     <span class="n">split_cores_by_node</span><span class="p">,</span>
 <span class="p">)</span>
@@ -715,17 +716,9 @@
 <span class="w">        </span><span class="sd">"""Get the parallel command-line arguments related to resources."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_placement_supported</span><span class="p">(</span><span class="n">placement</span><span class="p">)</span>
 
-        <span class="c1"># default=None so an absent option reaches the check below:</span>
-        <span class="c1"># get_config_int defaults to 0, which would cap the launch at no</span>
-        <span class="c1"># tasks at all instead of raising</span>
-        <span class="n">max_mpi_tasks_per_node</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_config_int</span><span class="p">(</span>
-            <span class="s1">'max_mpi_tasks_per_node'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span>
+        <span class="n">max_tasks_per_node</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_max_tasks_per_node</span><span class="p">(</span>
+            <span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span><span class="p">,</span> <span class="s1">'slurm'</span>
         <span class="p">)</span>
-        <span class="k">if</span> <span class="n">max_mpi_tasks_per_node</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="s1">'max_mpi_tasks_per_node must be set in the config for the '</span>
-                <span class="s1">'slurm system.'</span>
-            <span class="p">)</span>
 
         <span class="n">nodes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodes</span>
         <span class="k">if</span> <span class="n">nodes</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -736,13 +729,13 @@
             <span class="n">launch_nodes</span> <span class="o">=</span> <span class="n">available_nodes</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">available_nodes</span> <span class="o">=</span> <span class="n">nodes</span>
-            <span class="n">launch_nodes</span> <span class="o">=</span> <span class="n">_ceil_division</span><span class="p">(</span><span class="n">ntasks</span><span class="p">,</span> <span class="n">max_mpi_tasks_per_node</span><span class="p">)</span>
+            <span class="n">launch_nodes</span> <span class="o">=</span> <span class="n">_ceil_division</span><span class="p">(</span><span class="n">ntasks</span><span class="p">,</span> <span class="n">max_tasks_per_node</span><span class="p">)</span>
 
         <span class="n">tasks_per_node</span> <span class="o">=</span> <span class="n">_ceil_division</span><span class="p">(</span><span class="n">ntasks</span><span class="p">,</span> <span class="n">available_nodes</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">tasks_per_node</span> <span class="o">&gt;</span> <span class="n">max_mpi_tasks_per_node</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">tasks_per_node</span> <span class="o">&gt;</span> <span class="n">max_tasks_per_node</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s1">'Calculated tasks_per_node (</span><span class="si">{</span><span class="n">tasks_per_node</span><span class="si">}</span><span class="s1">) exceeds the '</span>
-                <span class="sa">f</span><span class="s1">'max_mpi_tasks_per_node (</span><span class="si">{</span><span class="n">max_mpi_tasks_per_node</span><span class="si">}</span><span class="s1">).  You '</span>
+                <span class="sa">f</span><span class="s1">'maximum for this launch (</span><span class="si">{</span><span class="n">max_tasks_per_node</span><span class="si">}</span><span class="s1">).  You '</span>
                 <span class="sa">f</span><span class="s1">'likely need to allocate more nodes.'</span>
             <span class="p">)</span>
 
@@ -763,7 +756,12 @@
                 <span class="n">gpus_per_task_flag</span> <span class="o">=</span> <span class="s1">'--gpus-per-task'</span>
             <span class="n">parallel_args</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">gpus_per_task_flag</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">gpus_per_task</span><span class="si">}</span><span class="s1">'</span><span class="p">])</span>
 
-        <span class="n">parallel_args</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_binding_args</span><span class="p">(</span><span class="n">placement</span><span class="p">))</span>
+        <span class="n">parallel_args</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_get_binding_args</span><span class="p">(</span>
+                <span class="n">placement</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_is_cpu_only_on_gpu_machine</span><span class="p">(</span><span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
 
         <span class="k">if</span> <span class="n">placement</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># a placement already says which nodes and how many cores a</span>
@@ -782,7 +780,7 @@
         <span class="n">distribution_type</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_config</span><span class="p">(</span><span class="s1">'placement'</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">distribution_type</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">distribution_type</span> <span class="o">!=</span> <span class="s1">''</span><span class="p">:</span>
             <span class="n">parallel_args</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-                <span class="p">[</span><span class="s1">'-m'</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">distribution_type</span><span class="si">}</span><span class="s1">=</span><span class="si">{</span><span class="n">max_mpi_tasks_per_node</span><span class="si">}</span><span class="s1">'</span><span class="p">]</span>
+                <span class="p">[</span><span class="s1">'-m'</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">distribution_type</span><span class="si">}</span><span class="s1">=</span><span class="si">{</span><span class="n">max_tasks_per_node</span><span class="si">}</span><span class="s1">'</span><span class="p">]</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">parallel_args</span>
 
@@ -902,7 +900,9 @@
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_get_binding_args</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">placement</span><span class="p">:</span> <span class="n">ResourcePlacement</span> <span class="o">|</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">placement</span><span class="p">:</span> <span class="n">ResourcePlacement</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">cpu_only_on_gpu_machine</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Get the binding arguments the machine's config asks for."""</span>
         <span class="n">binding_args</span> <span class="o">=</span> <span class="p">[]</span>
@@ -912,6 +912,10 @@
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="n">placement</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_keeps_binding</span><span class="p">(</span>
                 <span class="n">option</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">placement</span>
+            <span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">cpu_only_on_gpu_machine</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">keeps_cpu_only_binding</span><span class="p">(</span>
+                <span class="n">option</span><span class="p">,</span> <span class="n">value</span>
             <span class="p">):</span>
                 <span class="k">continue</span>
             <span class="n">flag</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'--</span><span class="si">{</span><span class="n">option</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-"</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span>

@@ -124,6 +124,19 @@
     <span class="k">return</span> <span class="n">value</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_RESOURCE_PREFIXES</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">keeps_cpu_only_binding</span><span class="p">(</span><span class="n">option</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Check whether a config binding applies to a launch that uses no GPUs.</span>
+
+<span class="sd">    On a machine with GPUs the bindings describe a launch with one task per</span>
+<span class="sd">    GPU: a ``gpu_bind`` of any kind, and ``cpu_bind`` or ``mem_bind`` lists</span>
+<span class="sd">    with one entry per GPU. A launch without GPUs has no GPUs to bind, and</span>
+<span class="sd">    may put more tasks on a node than those lists have entries, so only the</span>
+<span class="sd">    CPU and memory binding policies such as ``cores`` apply to it.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">option</span> <span class="o">!=</span> <span class="s1">'gpu_bind'</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">names_resources</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="PlacementSupport">
 <a class="viewcode-back" href="../../../developers_guide/generated/mache.parallel.placement.PlacementSupport.html#mache.parallel.placement.PlacementSupport">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">PlacementSupport</span><span class="p">(</span><span class="n">Enum</span><span class="p">):</span>

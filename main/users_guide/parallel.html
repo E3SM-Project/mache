@@ -190,6 +190,24 @@ with <code class="docutils literal notranslate"><span class="pre">gpus_per_task_
 <li><p><code class="docutils literal notranslate"><span class="pre">pbs</span></code> systems require a machine-specific <code class="docutils literal notranslate"><span class="pre">gpus_per_task_flag</span></code> to be set in
 config before a GPU-per-task argument is added.</p></li>
 </ul>
+<p>On a machine with GPUs (<code class="docutils literal notranslate"><span class="pre">gpus_per_node</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>), <code class="docutils literal notranslate"><span class="pre">max_mpi_tasks_per_node</span></code> is
+normally one task per GPU, and it caps only the launches that use GPUs: a
+<code class="docutils literal notranslate"><span class="pre">gpus_per_task</span></code> above zero, or a placement with GPUs. A launch that uses no
+GPUs may put up to <code class="docutils literal notranslate"><span class="pre">cores_per_node</span></code> tasks on a node, and is given no
+<code class="docutils literal notranslate"><span class="pre">gpu_bind</span></code>, nor any <code class="docutils literal notranslate"><span class="pre">cpu_bind</span></code> or <code class="docutils literal notranslate"><span class="pre">mem_bind</span></code> that names specific cores or
+devices, since those describe one task per GPU. Binding policies such as
+<code class="docutils literal notranslate"><span class="pre">cores</span></code> or <code class="docutils literal notranslate"><span class="pre">threads</span></code> still apply. On a machine without GPUs,
+<code class="docutils literal notranslate"><span class="pre">max_mpi_tasks_per_node</span></code> caps every launch.</p>
+<p>A GPU build’s environment usually turns on GPU-aware MPI, which tools built
+without it, such as <code class="docutils literal notranslate"><span class="pre">mbtempest</span></code>, cannot start under. <code class="docutils literal notranslate"><span class="pre">cpu_only_launch_env</span></code>, a
+comma-separated list of <code class="docutils literal notranslate"><span class="pre">NAME=value</span></code>, is the environment a launch without GPUs
+gets on a machine with GPUs: for example <code class="docutils literal notranslate"><span class="pre">MPICH_GPU_SUPPORT_ENABLED=0</span></code> for
+Cray MPICH, or <code class="docutils literal notranslate"><span class="pre">MPIR_CVAR_ENABLE_GPU=0</span></code> for MPICH on Aurora. It is set by
+<code class="docutils literal notranslate"><span class="pre">env</span> <span class="pre">NAME=value</span></code> in front of the command, because on Frontier
+<code class="docutils literal notranslate"><span class="pre">srun</span> <span class="pre">--export=ALL,NAME=value</span></code> did not override a value the caller’s
+environment already had. A placed launch without GPUs on a PBS machine also
+no longer sets <code class="docutils literal notranslate"><span class="pre">gpu_visible_devices_var</span></code>, since an empty <code class="docutils literal notranslate"><span class="pre">ZE_AFFINITY_MASK</span></code>
+broke MPICH’s GPU setup on Aurora.</p>
 </section>
 <section id="hyperthreading">
 <h2>Hyperthreading<a class="headerlink" href="#hyperthreading" title="Link to this heading"></a></h2>
@@ -254,7 +272,9 @@ behavior from <code class="docutils literal notranslate"><span class="pre">mache
 <li><p><code class="docutils literal notranslate"><span class="pre">distribution</span> <span class="pre">=</span> <span class="pre">&lt;value&gt;</span></code> passes a raw Slurm distribution string directly as
 <code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&lt;value&gt;</span></code>, for example <code class="docutils literal notranslate"><span class="pre">block:cyclic</span></code> or <code class="docutils literal notranslate"><span class="pre">block:block</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">placement</span> <span class="pre">=</span> <span class="pre">&lt;value&gt;</span></code> preserves mache’s legacy behavior and expands to
-<code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&lt;value&gt;=&lt;max_mpi_tasks_per_node&gt;</span></code>, for example <code class="docutils literal notranslate"><span class="pre">plane=56</span></code></p></li>
+<code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&lt;value&gt;=&lt;tasks&gt;</span></code>, for example <code class="docutils literal notranslate"><span class="pre">plane=56</span></code>, where <code class="docutils literal notranslate"><span class="pre">&lt;tasks&gt;</span></code> is the most
+tasks the launch may put on a node (see above for launches without GPUs on
+a machine with GPUs)</p></li>
 </ul>
 <p>If both are present, <code class="docutils literal notranslate"><span class="pre">distribution</span></code> takes precedence. Prefer <code class="docutils literal notranslate"><span class="pre">distribution</span></code>
 for machines whose documented Slurm usage relies on explicit values like

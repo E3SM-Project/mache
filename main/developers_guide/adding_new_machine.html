@@ -188,6 +188,8 @@ section with:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">max_mpi_tasks_per_node</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">cpus_per_task_flag</span></code> (primarily for PBS launchers)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">cpu_bind</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_bind</span></code>, <code class="docutils literal notranslate"><span class="pre">mem_bind</span></code>, <code class="docutils literal notranslate"><span class="pre">placement</span></code> (optional launcher tuning)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cpu_only_launch_env</span></code> (on GPU machines, the <code class="docutils literal notranslate"><span class="pre">NAME=value</span></code> settings that turn
+off GPU-aware MPI for launches without GPUs)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">login_cores</span></code>, <code class="docutils literal notranslate"><span class="pre">login_gpus</span></code> (for the <code class="docutils literal notranslate"><span class="pre">login</span></code> system)</p></li>
 </ul>
 <p>For machines with hyperthreading, mache’s convention is that <code class="docutils literal notranslate"><span class="pre">cores_per_node</span></code>
@@ -199,6 +201,10 @@ Downstream projects that intentionally want hyperthreading can override these
 settings in their own config to use hardware-thread counts and thread binding.
 In other words, these config fields are the hyperthreading controls rather
 than a dedicated boolean option.</p>
+<p>On a machine or compiler with GPUs, set <code class="docutils literal notranslate"><span class="pre">max_mpi_tasks_per_node</span></code> to the tasks
+per node for a launch that uses GPUs, usually one per GPU or tile. Launches
+that use no GPUs are held to <code class="docutils literal notranslate"><span class="pre">cores_per_node</span></code> instead (see the User’s Guide
+page on <code class="docutils literal notranslate"><span class="pre">mache.parallel</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">memory_per_node</span></code> is the usable memory of one compute node in <strong>MB</strong> – what
 the site reports as available to a job, not the hardware capacity. On a Slurm
 machine, read it off the machine itself:</p>

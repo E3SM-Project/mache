@@ -69,6 +69,8 @@ Depending on the parallel system, the following options are typically required:
 - `max_mpi_tasks_per_node`
 - `cpus_per_task_flag` (primarily for PBS launchers)
 - `cpu_bind`, `gpu_bind`, `mem_bind`, `placement` (optional launcher tuning)
+- `cpu_only_launch_env` (on GPU machines, the `NAME=value` settings that turn
+    off GPU-aware MPI for launches without GPUs)
 - `login_cores`, `login_gpus` (for the `login` system)
 
 For machines with hyperthreading, mache's convention is that `cores_per_node`
@@ -80,6 +82,11 @@ Downstream projects that intentionally want hyperthreading can override these
 settings in their own config to use hardware-thread counts and thread binding.
 In other words, these config fields are the hyperthreading controls rather
 than a dedicated boolean option.
+
+On a machine or compiler with GPUs, set `max_mpi_tasks_per_node` to the tasks
+per node for a launch that uses GPUs, usually one per GPU or tile. Launches
+that use no GPUs are held to `cores_per_node` instead (see the User's Guide
+page on `mache.parallel`).
 
 `memory_per_node` is the usable memory of one compute node in **MB** -- what
 the site reports as available to a job, not the hardware capacity. On a Slurm

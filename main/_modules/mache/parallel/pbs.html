@@ -113,6 +113,7 @@
     <span class="n">ResourcePlacement</span><span class="p">,</span>
     <span class="n">check_one_list_serves_every_node</span><span class="p">,</span>
     <span class="n">gpu_ids_by_node</span><span class="p">,</span>
+    <span class="n">keeps_cpu_only_binding</span><span class="p">,</span>
     <span class="n">names_resources</span><span class="p">,</span>
     <span class="n">split_cores_by_node</span><span class="p">,</span>
     <span class="n">split_gpus_by_node</span><span class="p">,</span>
@@ -486,17 +487,9 @@
         <span class="k">if</span> <span class="n">nodes</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'Node count is not set for the pbs system.'</span><span class="p">)</span>
 
-        <span class="c1"># default=None so an absent option reaches the check below:</span>
-        <span class="c1"># get_config_int defaults to 0, which would cap the launch at no</span>
-        <span class="c1"># tasks at all instead of raising</span>
-        <span class="n">max_mpi_tasks_per_node</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_config_int</span><span class="p">(</span>
-            <span class="s1">'max_mpi_tasks_per_node'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span>
+        <span class="n">max_tasks_per_node</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_max_tasks_per_node</span><span class="p">(</span>
+            <span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span><span class="p">,</span> <span class="s1">'pbs'</span>
         <span class="p">)</span>
-        <span class="k">if</span> <span class="n">max_mpi_tasks_per_node</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="s1">'max_mpi_tasks_per_node must be set in the config for the pbs '</span>
-                <span class="s1">'system.'</span>
-            <span class="p">)</span>
 
         <span class="k">if</span> <span class="n">placement</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
             <span class="n">available_nodes</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span>
@@ -504,16 +497,16 @@
             <span class="n">available_nodes</span> <span class="o">=</span> <span class="n">nodes</span>
 
         <span class="n">tasks_per_node</span> <span class="o">=</span> <span class="n">_ceil_division</span><span class="p">(</span><span class="n">ntasks</span><span class="p">,</span> <span class="n">available_nodes</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">tasks_per_node</span> <span class="o">&gt;</span> <span class="n">max_mpi_tasks_per_node</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">tasks_per_node</span> <span class="o">&gt;</span> <span class="n">max_tasks_per_node</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s1">'Calculated tasks_per_node (</span><span class="si">{</span><span class="n">tasks_per_node</span><span class="si">}</span><span class="s1">) exceeds the '</span>
-                <span class="sa">f</span><span class="s1">'max_mpi_tasks_per_node (</span><span class="si">{</span><span class="n">max_mpi_tasks_per_node</span><span class="si">}</span><span class="s1">).  You '</span>
+                <span class="sa">f</span><span class="s1">'maximum for this launch (</span><span class="si">{</span><span class="n">max_tasks_per_node</span><span class="si">}</span><span class="s1">).  You '</span>
                 <span class="sa">f</span><span class="s1">'likely need to allocate more nodes.'</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">placement</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
             <span class="c1"># nothing says which hosts this launch gets, so pack each one as</span>
             <span class="c1"># full as the machine allows and let PBS choose them</span>
-            <span class="n">tasks_per_node</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">ntasks</span><span class="p">,</span> <span class="n">max_mpi_tasks_per_node</span><span class="p">)</span>
+            <span class="n">tasks_per_node</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">ntasks</span><span class="p">,</span> <span class="n">max_tasks_per_node</span><span class="p">)</span>
         <span class="c1"># a placement's core sets are per node, and which cores a task gets</span>
         <span class="c1"># depends on which host it lands on, so a placed launch has to spread</span>
         <span class="c1"># its tasks over the hosts it named rather than filling the first</span>
@@ -538,9 +531,16 @@
         <span class="p">):</span>
             <span class="n">parallel_args</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">gpus_per_task_flag</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">gpus_per_task</span><span class="si">}</span><span class="s1">'</span><span class="p">])</span>
 
+        <span class="n">cpu_only_on_gpu_machine</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_cpu_only_on_gpu_machine</span><span class="p">(</span>
+            <span class="n">gpus_per_task</span><span class="p">,</span> <span class="n">placement</span>
+        <span class="p">)</span>
         <span class="k">for</span> <span class="n">option</span> <span class="ow">in</span> <span class="n">BINDING_OPTIONS</span><span class="p">:</span>
             <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_config</span><span class="p">(</span><span class="n">option</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">value</span> <span class="o">==</span> <span class="s1">''</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">cpu_only_on_gpu_machine</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">keeps_cpu_only_binding</span><span class="p">(</span>
+                <span class="n">option</span><span class="p">,</span> <span class="n">value</span>
+            <span class="p">):</span>
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="n">placement</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span>
                 <span class="n">names_resources</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="ow">or</span> <span class="n">option</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">'cpu_bind'</span><span class="p">,</span> <span class="s1">'gpu_bind'</span><span class="p">)</span>
@@ -656,39 +656,36 @@
             <span class="k">return</span> <span class="p">[]</span>
 
         <span class="k">if</span> <span class="n">placement</span><span class="o">.</span><span class="n">gpus</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="c1"># An explicit "no GPUs".  Unlike --gres=none on Slurm, this is</span>
-            <span class="c1"># not the thing that makes concurrency work here: PALS reserves</span>
-            <span class="c1"># nothing, so a launch that says nothing about GPUs does not</span>
-            <span class="c1"># block the next one.  It is belt and braces, and how much it</span>
-            <span class="c1"># actually hides has not been measured.  An empty</span>
-            <span class="c1"># CUDA_VISIBLE_DEVICES means "no devices", but an empty</span>
-            <span class="c1"># ZE_AFFINITY_MASK may instead mean "no mask", which is every</span>
-            <span class="c1"># tile.  Settling that takes two placed CPU-only launches on</span>
-            <span class="c1"># Aurora reporting what Level Zero sees.</span>
-            <span class="n">value</span> <span class="o">=</span> <span class="s1">''</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">placement</span><span class="o">.</span><span class="n">gpu_ids</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># Nothing is set for a launch without GPUs.  PALS reserves</span>
+            <span class="c1"># nothing, so saying "no GPUs" is not what lets launches run at</span>
+            <span class="c1"># once, and an empty value is not a safe way to say it: on</span>
+            <span class="c1"># Aurora, an empty ZE_AFFINITY_MASK made the GPU setup of the</span>
+            <span class="c1"># system MPICH fail an assertion in every rank of a CPU-only</span>
+            <span class="c1"># mbtempest, at 12 ranks and at 64, while the same launches</span>
+            <span class="c1"># without it ran.</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">placement</span><span class="o">.</span><span class="n">gpu_ids</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s1">'The placement asks for </span><span class="si">{</span><span class="n">placement</span><span class="o">.</span><span class="n">gpus</span><span class="si">}</span><span class="s1"> gpus but does '</span>
+                <span class="sa">f</span><span class="s1">'not say which. This machine has no scheduler to assign '</span>
+                <span class="sa">f</span><span class="s1">'them, so the caller -- which is the only thing that '</span>
+                <span class="sa">f</span><span class="s1">'knows about every concurrent launch -- must set '</span>
+                <span class="sa">f</span><span class="s1">'gpu_ids.'</span>
+            <span class="p">)</span>
+        <span class="n">devices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_checked_devices</span><span class="p">(</span><span class="n">placement</span><span class="p">)</span>
+        <span class="c1"># one value serves every node, so every node has to want the</span>
+        <span class="c1"># same GPUs</span>
+        <span class="n">gpu_ids</span> <span class="o">=</span> <span class="n">gpu_ids_by_node</span><span class="p">(</span><span class="n">placement</span><span class="p">)</span> <span class="ow">or</span> <span class="p">((),)</span>
+        <span class="n">first</span> <span class="o">=</span> <span class="n">gpu_ids</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">node_gpu_ids</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">gpu_ids</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">node_gpu_ids</span> <span class="o">!=</span> <span class="n">first</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s1">'The placement asks for </span><span class="si">{</span><span class="n">placement</span><span class="o">.</span><span class="n">gpus</span><span class="si">}</span><span class="s1"> gpus but does '</span>
-                    <span class="sa">f</span><span class="s1">'not say which. This machine has no scheduler to assign '</span>
-                    <span class="sa">f</span><span class="s1">'them, so the caller -- which is the only thing that '</span>
-                    <span class="sa">f</span><span class="s1">'knows about every concurrent launch -- must set '</span>
-                    <span class="sa">f</span><span class="s1">'gpu_ids.'</span>
+                    <span class="sa">f</span><span class="s1">'This placement gives </span><span class="si">{</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">[</span><span class="n">index</span><span class="p">]</span><span class="si">}</span><span class="s1"> GPUs '</span>
+                    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">node_gpu_ids</span><span class="p">)</span><span class="si">}</span><span class="s1"> and </span><span class="si">{</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s1"> GPUs '</span>
+                    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">first</span><span class="p">)</span><span class="si">}</span><span class="s1">, but </span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s1"> takes one value for '</span>
+                    <span class="sa">f</span><span class="s1">'the whole launch.'</span>
                 <span class="p">)</span>
-            <span class="n">devices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_checked_devices</span><span class="p">(</span><span class="n">placement</span><span class="p">)</span>
-            <span class="c1"># one value serves every node, so every node has to want the</span>
-            <span class="c1"># same GPUs</span>
-            <span class="n">gpu_ids</span> <span class="o">=</span> <span class="n">gpu_ids_by_node</span><span class="p">(</span><span class="n">placement</span><span class="p">)</span> <span class="ow">or</span> <span class="p">((),)</span>
-            <span class="n">first</span> <span class="o">=</span> <span class="n">gpu_ids</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-            <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">node_gpu_ids</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">gpu_ids</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="mi">1</span><span class="p">):</span>
-                <span class="k">if</span> <span class="n">node_gpu_ids</span> <span class="o">!=</span> <span class="n">first</span><span class="p">:</span>
-                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                        <span class="sa">f</span><span class="s1">'This placement gives </span><span class="si">{</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">[</span><span class="n">index</span><span class="p">]</span><span class="si">}</span><span class="s1"> GPUs '</span>
-                        <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">node_gpu_ids</span><span class="p">)</span><span class="si">}</span><span class="s1"> and </span><span class="si">{</span><span class="n">placement</span><span class="o">.</span><span class="n">nodes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s1"> GPUs '</span>
-                        <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">first</span><span class="p">)</span><span class="si">}</span><span class="s1">, but </span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s1"> takes one value for '</span>
-                        <span class="sa">f</span><span class="s1">'the whole launch.'</span>
-                    <span class="p">)</span>
-            <span class="n">value</span> <span class="o">=</span> <span class="s1">','</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">devices</span><span class="p">[</span><span class="n">gpu_id</span><span class="p">]</span> <span class="k">for</span> <span class="n">gpu_id</span> <span class="ow">in</span> <span class="n">first</span><span class="p">)</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="s1">','</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">devices</span><span class="p">[</span><span class="n">gpu_id</span><span class="p">]</span> <span class="k">for</span> <span class="n">gpu_id</span> <span class="ow">in</span> <span class="n">first</span><span class="p">)</span>
 
         <span class="c1"># `--env VAR=VAL` as two arguments, which is the form PALS's usage</span>
         <span class="c1"># text describes.  The `--env=VAR=VAL` form has never got as far as</span>
