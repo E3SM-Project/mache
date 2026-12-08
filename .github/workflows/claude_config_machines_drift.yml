@@ -86,7 +86,9 @@ jobs:
                report rather than suppressing it.
             5. Commit only the files you deliberately changed, naming them
                explicitly instead of using `git add -A`, and push the
-               branch.
+               branch. Do not mention issues or pull requests by number
+               in the commit message; those links belong in the pull
+               request description.
             6. Write the pull request description to `pr_description.md` at
                the root of the checkout, following
                `.github/pull_request_template.md`, and open the pull request

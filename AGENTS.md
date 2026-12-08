@@ -62,6 +62,15 @@ These instructions apply to the whole repository unless a deeper
 - Prefer fixing lint and formatting issues rather than suppressing them.
 
 
+## Commit messages
+
+- Do not refer to issues or pull requests by number, such as `#564`, in
+  a commit message. On a fork, GitHub renders the number as
+  `E3SM-Project#564`, and the number means nothing once the commit is
+  read outside its pull request. Name the related work in words instead.
+  The pull request description is the place for issue and pull request
+  links.
+
 ## GitHub pull requests and issues
 
 - Do not hard-wrap. Write each paragraph and each bullet as a single
