@@ -15,6 +15,7 @@ concurrency:
 
 env:
   PIXI_ENV: py314
+  ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
 
 jobs:
   fix-drift:
@@ -50,9 +51,13 @@ jobs:
           pixi run -e ${PIXI_ENV} python -m pip install --no-deps \
             --no-build-isolation -e .
 
+      - name: Record the start time
+        run: echo "STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Fix the drift with Claude
         uses: anthropics/claude-code-action@v1
         with:
+          display_report: true
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GH_CLI_TOKEN }}
           prompt: |
@@ -100,8 +105,37 @@ jobs:
             Follow AGENTS.md for style, validation and how to write the pull
             request description. If something blocks you from finishing,
             comment on the issue explaining what blocked you instead of
-            opening a partial pull request.
+            opening a partial pull request. Likewise, if you conclude that
+            no pull request is needed, comment on the issue saying why.
+            Never finish without either opening a pull request or
+            commenting on the issue.
           claude_args: |
             --model claude-opus-5
             --max-turns 80
             --allowedTools "Read,Glob,Grep,Edit,Write,Bash(pixi:*),Bash(git:*),Bash(gh:*),Bash(mv:*),Bash(rm:*)"
+
+      - name: Upload the Claude transcript
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: claude-execution-output
+          path: ${{ runner.temp }}/claude-execution-output.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Check that Claude opened a pull request or commented
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="claude/config-machines-drift-${ISSUE_NUMBER}"
+          prs=$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${branch}" \
+            --state open --json number --jq length)
+          comments=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}/comments?since=${STARTED_AT}" \
+            --jq length)
+          if [ "${prs}" -eq 0 ] && [ "${comments}" -eq 0 ]; then
+            echo "::error::Claude neither opened a pull request from" \
+              "${branch} nor commented on issue #${ISSUE_NUMBER}." \
+              "See the claude-execution-output artifact."
+            exit 1
+          fi
