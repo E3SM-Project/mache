@@ -36,10 +36,19 @@ command = parallel_system.get_parallel_command(
 print(" ".join(command))
 ```
 
-On a batch allocation, this returns an `srun`/`mpiexec` command using the
-machine's configured launcher and resource flags. On login nodes for `slurm`
-or `pbs` systems, `get_parallel_system()` falls back to `login`, where MPI is
-intentionally disabled.
+On a batch allocation, this returns an `srun`/`mpiexec`/`flux run` command
+using the machine's configured launcher and resource flags. On login nodes for
+`slurm`, `pbs` or `flux` systems, `get_parallel_system()` falls back to
+`login`, where MPI is intentionally disabled.
+
+For `flux` systems, a batch job or allocation is recognized by
+`FLUX_ENCLOSING_ID`, which Flux sets inside `flux batch` and `flux alloc`.
+`FLUX_JOB_ID` is not used: Flux sets it only for tasks a launcher starts, not
+in the batch script itself. The node count is the size of the job's Flux
+instance (`flux getattr size`), and node names come from
+`flux hostlist local`. mache adds no binding flags to `flux run`, leaving
+binding to the site; at LLNL the mpibind plugin binds tasks to cores and the
+nearest GPUs by default.
 
 For `slurm` systems, `get_parallel_system()` also falls back to `login` when
 `SLURM_JOB_ID` is set but the allocation it names has already ended. `salloc`
@@ -64,6 +73,7 @@ When `gpus_per_task > 0` is passed to `get_parallel_command()`:
     with `gpus_per_task_flag` in the machine's `[parallel]` config.
 - `pbs` systems require a machine-specific `gpus_per_task_flag` to be set in
     config before a GPU-per-task argument is added.
+- `flux` systems add `-g <N>`.
 
 On a machine with GPUs (`gpus_per_node > 0`), `max_mpi_tasks_per_node` is
 normally one task per GPU, and it caps only the launches that use GPUs: a
@@ -140,7 +150,9 @@ A common pattern is to generate scheduler directives separately, then use
     `MachineInfo.get_qos_specs()` for optional scheduler-target policy
     metadata (`min_nodes`, `max_nodes`, `max_wallclock`,
     `max_wallclock_bins`) when available.
-- Render scheduler headers (`#SBATCH` or `#PBS`) in your template logic.
+- Render scheduler headers (`#SBATCH`, `#PBS` or `#flux:`) in your template
+    logic. On Flux, always set the bank (`-B <bank>`) from the machine's
+    `account`, since leaving it out charges the user's default bank.
 - Use `get_parallel_command()` to build the executable line.
 
 This keeps scheduler policy in your tool while reusing machine-specific launch
@@ -203,6 +215,11 @@ machine metadata:
     scheduler_target=None)` returns a `PbsOptions` object with fields `queue`,
     `constraint`, `gpus_per_node`, `max_wallclock`, `filesystems`,
     `effective_nodes`, `wall_time`, `honored`, and `reason`.
+- `FluxSystem.resolve_flux_options(config, nodes, min_nodes_allowed=None,
+    queue=None, desired_wall_time=None, scheduler_target=None)` returns a
+    `FluxOptions` object with fields `queue`, `bank`, `gpus_per_node`,
+    `max_wallclock`, `effective_nodes`, `wall_time`, `honored`, and `reason`.
+    `bank` is the machine's `[parallel] account`.
 
 For invalid gaps between scheduler ranges, node count is adjusted to the
 nearest valid value, preferring lower adjustments when feasible. If
@@ -293,8 +310,8 @@ options = SlurmSystem.resolve_slurm_options(
 This selects the `debug` partition on Chrysalis, the `debug` QOS on Frontier
 and Perlmutter (leaving the default `batch` partition in place on Frontier),
 and the `debug` queue on Aurora, with no spurious `reason` on any of them.
-Slurm machines are searched partitions-first and then QOS; PBS machines
-schedule by queue, so only queues are searched. `partition`, `qos` and `queue`
+Slurm machines are searched partitions-first and then QOS; PBS and Flux
+machines schedule by queue, so only queues are searched. `partition`, `qos` and `queue`
 take precedence on the axis they name, so a caller can set a broad
 `scheduler_target` and still pin one axis explicitly.
 
