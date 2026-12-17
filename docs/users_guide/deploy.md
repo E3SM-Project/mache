@@ -196,6 +196,11 @@ Important settings:
 - `project.runtime_version_cmd`: optional version probe used by the generated
   load scripts.
 - `project.machine`: optional fixed machine name, otherwise use `dynamic`.
+- `project.load_script_name`: optional name of the generated load scripts,
+  without `.sh`, `load_<software>` by default. A hook can set
+  `runtime["project"]["load_script_name"]` instead, for example so that a
+  variant of the Spack environments gets load scripts of its own rather than
+  overwriting the usual ones.
 - `machines.path`: optional path to target-owned machine config files.
 - `pixi.prefix`: required in practice.
 - `pixi.channels`: required and must be non-empty.
@@ -702,6 +707,10 @@ When a toolchain pair is selected, script names include machine, compiler,
 and MPI tags, for example:
 
 `load_<software>_<machine>_<compiler>_<mpi>.sh`
+
+`project.load_script_name` or a hook's
+`runtime["project"]["load_script_name"]` replaces `load_<software>` in these
+names.
 
 Those load scripts are the main artifact a downstream user consumes after the
 deployment completes.

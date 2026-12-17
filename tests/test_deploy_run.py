@@ -40,6 +40,7 @@ def test_write_load_script_includes_machine_for_toolchain(
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'prefix'),
         login_env=None,
         pixi_exe=pixi_exe,
@@ -68,6 +69,7 @@ def test_write_load_script_without_toolchain_keeps_default_name(
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'prefix'),
         login_env=None,
         pixi_exe=pixi_exe,
@@ -113,6 +115,73 @@ def test_run_uses_valid_pixi_version_specifier_for_wildcard_mache_pin():
 
 def test_run_uses_exact_pixi_version_specifier_for_exact_mache_pin():
     assert deploy_run._format_pixi_version_specifier('3.0.2') == '==3.0.2'
+
+
+def test_write_load_script_uses_load_script_name(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pixi_exe = _make_pixi_executable(tmp_path)
+
+    script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris_albany',
+        prefix=str(tmp_path / 'prefix'),
+        login_env=None,
+        pixi_exe=pixi_exe,
+        branch_path=str(tmp_path),
+        load_script_pixi_exe=_explicit_load_script_pixi(pixi_exe),
+        software='polaris',
+        software_version='1.0.0',
+        runtime_version_cmd=None,
+        machine='pm-cpu',
+        compute_pixi_mpi='nompi',
+        toolchain_compiler='gnu',
+        toolchain_mpi='mpich',
+        spack_library_view=None,
+        spack_activation='',
+    )
+
+    assert script_path == 'load_polaris_albany_pm-cpu_gnu_mpich.sh'
+    assert Path(script_path).is_file()
+    text = Path(script_path).read_text(encoding='utf-8')
+    assert str(tmp_path / 'load_polaris_albany_pm-cpu_gnu_mpich.sh') in text
+
+
+def test_resolve_load_script_name_defaults_to_software():
+    name = deploy_run._resolve_load_script_name(
+        config={'project': {'load_script_name': None}},
+        runtime={},
+        software='polaris',
+    )
+    assert name == 'load_polaris'
+
+
+def test_resolve_load_script_name_from_config():
+    name = deploy_run._resolve_load_script_name(
+        config={'project': {'load_script_name': 'load_polaris_variant'}},
+        runtime={},
+        software='polaris',
+    )
+    assert name == 'load_polaris_variant'
+
+
+def test_resolve_load_script_name_runtime_overrides_config():
+    name = deploy_run._resolve_load_script_name(
+        config={'project': {'load_script_name': 'load_polaris_variant'}},
+        runtime={'project': {'load_script_name': 'load_polaris_albany'}},
+        software='polaris',
+    )
+    assert name == 'load_polaris_albany'
+
+
+@pytest.mark.parametrize(
+    'bad_name', ['scripts/load_polaris', 'load_polaris.sh']
+)
+def test_resolve_load_script_name_rejects_paths_and_extension(bad_name):
+    with pytest.raises(ValueError, match='Invalid load script name'):
+        deploy_run._resolve_load_script_name(
+            config={},
+            runtime={'project': {'load_script_name': bad_name}},
+            software='polaris',
+        )
 
 
 def test_resolve_load_script_branch_path_defaults_to_repo_root():
@@ -298,6 +367,7 @@ def test_write_load_script_includes_login_env_metadata(tmp_path, monkeypatch):
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'compute'),
         login_env={
             'prefix': str(tmp_path / 'login'),
@@ -352,6 +422,7 @@ def test_write_load_script_stages_shared_assets_and_omits_branch_when_disabled(
     compute_prefix = tmp_path / 'compute'
     login_prefix = tmp_path / 'login'
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(compute_prefix),
         login_env={
             'prefix': str(login_prefix),
@@ -417,6 +488,7 @@ def test_write_load_script_exports_branch_when_configured(
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'compute'),
         login_env=None,
         pixi_exe=pixi_exe,
@@ -448,6 +520,7 @@ def test_write_load_script_uses_user_pixi_when_configured_for_path_lookup(
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'compute'),
         login_env=None,
         pixi_exe=pixi_exe,
@@ -493,6 +566,7 @@ def test_load_script_fails_before_calling_pixi_when_env_missing(
     compute_prefix.mkdir()
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(compute_prefix),
         login_env=None,
         pixi_exe=str(pixi_exe),
@@ -528,6 +602,7 @@ def test_write_load_script_without_login_env_skips_compute_detection(
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'compute'),
         login_env=None,
         pixi_exe=pixi_exe,
@@ -559,6 +634,7 @@ def test_write_load_script_omits_optional_exports_when_values_are_empty(
     pixi_exe = _make_pixi_executable(tmp_path)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(tmp_path / 'compute'),
         login_env=None,
         pixi_exe=pixi_exe,
@@ -1683,6 +1759,7 @@ def _write_fake_pixi_load_script(tmp_path: Path, shell_hook: str) -> Path:
     pixi.chmod(0o755)
 
     script_path = deploy_run._write_load_script(
+        load_script_name='load_polaris',
         prefix=str(prefix),
         login_env=None,
         pixi_exe=str(pixi),

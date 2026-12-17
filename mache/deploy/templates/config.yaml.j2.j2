@@ -28,6 +28,13 @@ project:
   #   - an explicit shared path to export a different location
   branch_path: null
 
+  # Optional: the name of the generated load scripts, without ".sh"
+  # ("load_<software>" by default).  Toolchain-specific load scripts append
+  # "_<machine>_<compiler>_<mpi>".  A hook can set
+  # runtime["project"]["load_script_name"] instead, for example to give a
+  # variant of the Spack environments load scripts of its own.
+  load_script_name: null
+
   # Machine name selection.
   # Priority order in `mache deploy run`:
   #   1. CLI --machine

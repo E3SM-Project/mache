@@ -401,7 +401,15 @@ def run_deploy(args: argparse.Namespace) -> None:
             quiet=quiet,
         )
 
+    # after the Spack hooks, so that they can name the load scripts, e.g.
+    # for a variant of the environments
+    load_script_name = _resolve_load_script_name(
+        config=config,
+        runtime=ctx.runtime,
+        software=software,
+    )
     load_script_paths = _write_load_scripts(
+        load_script_name=load_script_name,
         prefix=prefix,
         login_env=login_env,
         pixi_exe=pixi_exe,
@@ -893,6 +901,47 @@ def _resolve_load_script_branch_path(
         return None
 
     return os.path.abspath(os.path.expanduser(os.path.expandvars(candidate)))
+
+
+def _resolve_load_script_name(
+    *,
+    config: dict[str, Any],
+    runtime: dict[str, Any],
+    software: str,
+) -> str:
+    """Resolve the name of generated load scripts, without ``.sh``.
+
+    Toolchain-specific load scripts append
+    ``_<machine>_<compiler>_<mpi>`` to this name.
+
+    Priority:
+    1. runtime['project']['load_script_name'] (set by hooks)
+    2. config['project']['load_script_name']
+    3. ``load_<software>``
+    """
+
+    runtime_project = runtime.get('project')
+    if (
+        isinstance(runtime_project, dict)
+        and runtime_project.get('load_script_name') is not None
+    ):
+        value = runtime_project.get('load_script_name')
+    else:
+        project_cfg = config.get('project')
+        value = None
+        if isinstance(project_cfg, dict):
+            value = project_cfg.get('load_script_name')
+
+    candidate = '' if value is None else str(value).strip()
+    if candidate.lower() in ('', 'none', 'null'):
+        return f'load_{software}'
+
+    if '/' in candidate or candidate.endswith('.sh'):
+        raise ValueError(
+            f'Invalid load script name {candidate!r}: give a file name '
+            f'without a directory or the ".sh" extension.'
+        )
+    return candidate
 
 
 def _resolve_load_script_pixi_exe(
@@ -1592,6 +1641,7 @@ def _resolve_rendered_load_script_pixi_exe(
 
 def _write_load_script(
     *,
+    load_script_name: str,
     prefix: str,
     login_env: dict[str, str] | None,
     pixi_exe: str,
@@ -1663,10 +1713,10 @@ def _write_load_script(
         compiler_tag = _sanitize_script_tag(toolchain_compiler)
         mpi_tag = _sanitize_script_tag(toolchain_mpi)
         script_path = (
-            f'load_{software}_{machine_tag}_{compiler_tag}_{mpi_tag}.sh'
+            f'{load_script_name}_{machine_tag}_{compiler_tag}_{mpi_tag}.sh'
         )
     else:
-        script_path = f'load_{software}.sh'
+        script_path = f'{load_script_name}.sh'
 
     template_text = (
         resources.files(__package__)
@@ -1713,6 +1763,7 @@ def _write_load_script(
 
 def _write_load_scripts(
     *,
+    load_script_name: str,
     prefix: str,
     login_env: dict[str, str] | None,
     pixi_exe: str,
@@ -1760,6 +1811,7 @@ def _write_load_scripts(
 
             paths.append(
                 _write_load_script(
+                    load_script_name=load_script_name,
                     prefix=prefix,
                     login_env=login_env,
                     pixi_exe=pixi_exe,
@@ -1782,6 +1834,7 @@ def _write_load_scripts(
             combined_spack += software_setup.rstrip() + '\n'
         paths.append(
             _write_load_script(
+                load_script_name=load_script_name,
                 prefix=prefix,
                 login_env=login_env,
                 pixi_exe=pixi_exe,
