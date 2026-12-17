@@ -34,10 +34,10 @@ def test_render_with_tags():
     assert script.startswith('#!/bin/bash')
     assert 'module load gcc\nexport TMPDIR=/tmp/build' in script
     assert 'git clone https://github.com/spack/spack.git /opt/spack' in script
-    assert 'git -C /opt/spack reset --hard refs/tags/v1.2.2' in script
+    assert 'git -C /opt/spack reset --hard refs/tags/v1.2.3' in script
     assert (
         'git -C /opt/spack/var/spack/package_repos/builtin reset --hard '
-        'refs/tags/v2026.06.0'
+        'refs/tags/v2026.10.1'
     ) in script
     assert 'spack isolate --self' in script
     assert 'spack repo list' in script

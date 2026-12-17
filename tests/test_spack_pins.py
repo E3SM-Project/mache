@@ -19,16 +19,16 @@ def _base():
     return {
         'spack': {
             'git': 'https://github.com/spack/spack.git',
-            'tag': 'v1.2.2',
+            'tag': 'v1.2.3',
         },
         'repos': {
             'e3sm': {
                 'git': 'https://github.com/E3SM-Project/e3sm-spack-packages.git',
-                'tag': 'v2026.06.3',
+                'tag': 'v2026.10.0',
             },
             'builtin': {
                 'git': 'https://github.com/spack/spack-packages.git',
-                'tag': 'v2026.06.0',
+                'tag': 'v2026.10.1',
             },
         },
     }
@@ -70,7 +70,7 @@ def test_merge_can_change_git_and_spack():
     }
     assert merged['repos']['e3sm'] == {
         'git': 'https://github.com/xylar/e3sm-spack-packages.git',
-        'tag': 'v2026.06.3',
+        'tag': 'v2026.10.0',
     }
 
 

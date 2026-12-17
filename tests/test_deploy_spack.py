@@ -296,7 +296,7 @@ def test_load_spack_pins_defaults_to_packaged(tmp_path: Path):
 
     pins = deploy_spack._load_spack_pins(ctx=ctx)
 
-    assert pins['spack']['tag'] == 'v1.2.2'
+    assert pins['spack']['tag'] == 'v1.2.3'
     assert list(pins['repos']) == ['e3sm', 'builtin']
 
 
