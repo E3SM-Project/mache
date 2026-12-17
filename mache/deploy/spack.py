@@ -167,7 +167,10 @@ def deploy_spack_software_env(
         ``[deploy] software_compiler`` and
         ``[deploy] mpi_<software_compiler>``.
 
-    No CLI flags control this environment.
+    No CLI flags control this environment.  With
+    ``spack.software.reuse_existing``, an environment that already exists is
+    loaded as it is rather than recreated, for example when a hook deploys a
+    variant of the library environments that shares the software environment.
     """
 
     spack_cfg = get_effective_spack_config(ctx=ctx)
@@ -220,6 +223,14 @@ def deploy_spack_software_env(
         env_name = f'{ctx.software}_software'
     if any(ch.isspace() for ch in env_name):
         raise ValueError('spack.software.env_name must be a single token')
+
+    if bool(software_cfg.get('reuse_existing')) and os.path.isdir(
+        os.path.join(spack_path, 'var', 'spack', 'environments', env_name)
+    ):
+        ctx.logger.info(
+            f'Reusing the existing Spack software environment {env_name}'
+        )
+        return load_existing_spack_software_env(ctx=ctx)
 
     specs_template = str(
         spack_cfg.get('specs_template') or 'deploy/spack.yaml.j2'

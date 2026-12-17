@@ -256,6 +256,13 @@ spack:
     # Default: "<software>_software"
     env_name: null
 
+    # Whether a --deploy-spack run loads an existing software environment as
+    # it is, rather than recreating it.  It is still created if it is missing.
+    # A hook that deploys a variant of the library environments can set this
+    # in runtime["spack"]["software"] so the shared software environment is
+    # left alone.
+    reuse_existing: false
+
   # Base path for the spack checkout used for deployment.
   # If it does not exist, mache will clone Spack there.  Use a new path for
   # each mache major version: a checkout of Spack 0.x is refused.
