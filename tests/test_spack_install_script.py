@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import requests
 
+import mache.spack.install as spack_install
 from mache.spack.install import (
     prologue_path,
     proxy_exports,
@@ -13,6 +14,21 @@ from mache.spack.install import (
     write_prologue,
 )
 from mache.spack.pins import load_pins
+
+# A patch in the form of those in mache/spack/patches, against a file the
+# tests write themselves, so the patch step is tested whether or not mache
+# currently carries any patches.
+_EXAMPLE_PATCH_NAME = 'spack-00000-example.patch'
+_EXAMPLE_PATCH = (
+    'An example patch for the tests.\n'
+    '\n'
+    'diff --git a/lib/spack/spack/example.py b/lib/spack/spack/example.py\n'
+    '--- a/lib/spack/spack/example.py\n'
+    '+++ b/lib/spack/spack/example.py\n'
+    '@@ -1 +1 @@\n'
+    '-patched = False\n'
+    '+patched = True'
+)
 
 
 def _render(pins, **kwargs):
@@ -34,10 +50,10 @@ def test_render_with_tags():
     assert script.startswith('#!/bin/bash')
     assert 'module load gcc\nexport TMPDIR=/tmp/build' in script
     assert 'git clone https://github.com/spack/spack.git /opt/spack' in script
-    assert 'git -C /opt/spack reset --hard refs/tags/v1.2.2' in script
+    assert 'git -C /opt/spack reset --hard refs/tags/v1.2.3' in script
     assert (
         'git -C /opt/spack/var/spack/package_repos/builtin reset --hard '
-        'refs/tags/v2026.06.0'
+        'refs/tags/v2026.10.1'
     ) in script
     assert 'spack isolate --self' in script
     assert 'spack repo list' in script
@@ -54,11 +70,15 @@ def test_render_with_tags():
     )
 
 
-def test_render_applies_spack_patches():
-    patches = spack_patches()
-    assert [name for name, _ in patches] == [
-        'spack-52752-load-module-already-loaded.patch'
-    ]
+@pytest.fixture
+def example_patch(monkeypatch):
+    patches = [(_EXAMPLE_PATCH_NAME, _EXAMPLE_PATCH)]
+    monkeypatch.setattr(spack_install, 'spack_patches', lambda: patches)
+    return patches
+
+
+def test_render_applies_spack_patches(example_patch):
+    patches = example_patch
     script = _render(load_pins())
     checkout = script.index('git -C /opt/spack reset --hard')
     check = script.index('git -C "$spack_path" apply --reverse --check')
@@ -96,24 +116,23 @@ def test_spack_patches_apply_to_pinned_spack(tmp_path: Path):
         )
 
 
-def test_rendered_patch_step_skips_applied_patch(tmp_path: Path):
-    # Run the rendered patch step twice against the files it touches at the
-    # pinned tag: the first run applies each patch, the second finds it
-    # already there and skips it.  Skipped when offline.
+def test_render_without_spack_patches(monkeypatch):
+    monkeypatch.setattr(spack_install, 'spack_patches', lambda: [])
+    script = _render(load_pins())
+    assert 'apply --reverse --check' not in script
+    assert 'patches:' not in script
+
+
+def test_rendered_patch_step_skips_applied_patch(
+    tmp_path: Path, example_patch
+):
+    # Run the rendered patch step twice: the first run applies each patch,
+    # the second finds it already there and skips it.
     spack_path = tmp_path / 'spack'
-    tag = load_pins()['spack']['tag']
     subprocess.run(['git', 'init', '-q', str(spack_path)], check=True)
-    for _name, content in spack_patches():
-        for rel in re.findall(r'^diff --git a/(\S+) b/', content, re.M):
-            url = f'https://raw.githubusercontent.com/spack/spack/{tag}/{rel}'
-            try:
-                response = requests.get(url, timeout=10)
-                response.raise_for_status()
-            except requests.RequestException:
-                pytest.skip('cannot download the pinned Spack source')
-            target = spack_path / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(response.text)
+    target = spack_path / 'lib' / 'spack' / 'spack' / 'example.py'
+    target.parent.mkdir(parents=True)
+    target.write_text('patched = False\n')
 
     script = _render(load_pins())
     start = script.index('spack_patches_applied=""')
@@ -122,7 +141,7 @@ def test_rendered_patch_step_skips_applied_patch(tmp_path: Path):
         f'set -e\nspack_path={spack_path}\n{script[start:end]}'
         'echo "applied:${spack_patches_applied:- []}"\n'
     )
-    names = [name for name, _ in spack_patches()]
+    names = [name for name, _ in example_patch]
 
     first = subprocess.run(
         ['bash', '-c', step], capture_output=True, text=True, check=True
@@ -137,6 +156,7 @@ def test_rendered_patch_step_skips_applied_patch(tmp_path: Path):
     for name in names:
         assert f'Spack already contains {name}' in second.stdout
     assert 'applied: []' in second.stdout
+    assert target.read_text() == 'patched = True\n'
 
 
 def test_render_with_commit_and_branch():
