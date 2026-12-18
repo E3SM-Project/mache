@@ -274,7 +274,10 @@
 <span class="sd">        ``[deploy] software_compiler`` and</span>
 <span class="sd">        ``[deploy] mpi_&lt;software_compiler&gt;``.</span>
 
-<span class="sd">    No CLI flags control this environment.</span>
+<span class="sd">    No CLI flags control this environment.  With</span>
+<span class="sd">    ``spack.software.reuse_existing``, an environment that already exists is</span>
+<span class="sd">    loaded as it is rather than recreated, for example when a hook deploys a</span>
+<span class="sd">    variant of the library environments that shares the software environment.</span>
 <span class="sd">    """</span>
 
     <span class="n">spack_cfg</span> <span class="o">=</span> <span class="n">get_effective_spack_config</span><span class="p">(</span><span class="n">ctx</span><span class="o">=</span><span class="n">ctx</span><span class="p">)</span>
@@ -327,6 +330,14 @@
         <span class="n">env_name</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">ctx</span><span class="o">.</span><span class="n">software</span><span class="si">}</span><span class="s1">_software'</span>
     <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">env_name</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'spack.software.env_name must be a single token'</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="nb">bool</span><span class="p">(</span><span class="n">software_cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'reuse_existing'</span><span class="p">))</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">spack_path</span><span class="p">,</span> <span class="s1">'var'</span><span class="p">,</span> <span class="s1">'spack'</span><span class="p">,</span> <span class="s1">'environments'</span><span class="p">,</span> <span class="n">env_name</span><span class="p">)</span>
+    <span class="p">):</span>
+        <span class="n">ctx</span><span class="o">.</span><span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'Reusing the existing Spack software environment </span><span class="si">{</span><span class="n">env_name</span><span class="si">}</span><span class="s1">'</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">load_existing_spack_software_env</span><span class="p">(</span><span class="n">ctx</span><span class="o">=</span><span class="n">ctx</span><span class="p">)</span>
 
     <span class="n">specs_template</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span>
         <span class="n">spack_cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'specs_template'</span><span class="p">)</span> <span class="ow">or</span> <span class="s1">'deploy/spack.yaml.j2'</span>

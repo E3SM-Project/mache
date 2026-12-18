@@ -331,6 +331,11 @@ maintain.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">project.runtime_version_cmd</span></code>: optional version probe used by the generated
 load scripts.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">project.machine</span></code>: optional fixed machine name, otherwise use <code class="docutils literal notranslate"><span class="pre">dynamic</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">project.load_script_name</span></code>: optional name of the generated load scripts,
+without <code class="docutils literal notranslate"><span class="pre">.sh</span></code>, <code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;</span></code> by default. A hook can set
+<code class="docutils literal notranslate"><span class="pre">runtime[&quot;project&quot;][&quot;load_script_name&quot;]</span></code> instead, for example so that a
+variant of the Spack environments gets load scripts of its own rather than
+overwriting the usual ones.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">machines.path</span></code>: optional path to target-owned machine config files.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pixi.prefix</span></code>: required in practice.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pixi.channels</span></code>: required and must be non-empty.</p></li>
@@ -788,6 +793,9 @@ requested.</p></li>
 <p>When a toolchain pair is selected, script names include machine, compiler,
 and MPI tags, for example:</p>
 <p><code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;_&lt;machine&gt;_&lt;compiler&gt;_&lt;mpi&gt;.sh</span></code></p>
+<p><code class="docutils literal notranslate"><span class="pre">project.load_script_name</span></code> or a hook’s
+<code class="docutils literal notranslate"><span class="pre">runtime[&quot;project&quot;][&quot;load_script_name&quot;]</span></code> replaces <code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;</span></code> in these
+names.</p>
 <p>Those load scripts are the main artifact a downstream user consumes after the
 deployment completes.</p>
 <p>When a login pixi environment is configured, the generated load script chooses

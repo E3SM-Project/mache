@@ -502,7 +502,15 @@
             <span class="n">quiet</span><span class="o">=</span><span class="n">quiet</span><span class="p">,</span>
         <span class="p">)</span>
 
+    <span class="c1"># after the Spack hooks, so that they can name the load scripts, e.g.</span>
+    <span class="c1"># for a variant of the environments</span>
+    <span class="n">load_script_name</span> <span class="o">=</span> <span class="n">_resolve_load_script_name</span><span class="p">(</span>
+        <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">,</span>
+        <span class="n">runtime</span><span class="o">=</span><span class="n">ctx</span><span class="o">.</span><span class="n">runtime</span><span class="p">,</span>
+        <span class="n">software</span><span class="o">=</span><span class="n">software</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="n">load_script_paths</span> <span class="o">=</span> <span class="n">_write_load_scripts</span><span class="p">(</span>
+        <span class="n">load_script_name</span><span class="o">=</span><span class="n">load_script_name</span><span class="p">,</span>
         <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">,</span>
         <span class="n">login_env</span><span class="o">=</span><span class="n">login_env</span><span class="p">,</span>
         <span class="n">pixi_exe</span><span class="o">=</span><span class="n">pixi_exe</span><span class="p">,</span>
@@ -995,6 +1003,47 @@
         <span class="k">return</span> <span class="kc">None</span>
 
     <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expandvars</span><span class="p">(</span><span class="n">candidate</span><span class="p">)))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_resolve_load_script_name</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">config</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="n">runtime</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="n">software</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Resolve the name of generated load scripts, without ``.sh``.</span>
+
+<span class="sd">    Toolchain-specific load scripts append</span>
+<span class="sd">    ``_&lt;machine&gt;_&lt;compiler&gt;_&lt;mpi&gt;`` to this name.</span>
+
+<span class="sd">    Priority:</span>
+<span class="sd">    1. runtime['project']['load_script_name'] (set by hooks)</span>
+<span class="sd">    2. config['project']['load_script_name']</span>
+<span class="sd">    3. ``load_&lt;software&gt;``</span>
+<span class="sd">    """</span>
+
+    <span class="n">runtime_project</span> <span class="o">=</span> <span class="n">runtime</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'project'</span><span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">runtime_project</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+        <span class="ow">and</span> <span class="n">runtime_project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'load_script_name'</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="p">):</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="n">runtime_project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'load_script_name'</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">project_cfg</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'project'</span><span class="p">)</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">project_cfg</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">project_cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'load_script_name'</span><span class="p">)</span>
+
+    <span class="n">candidate</span> <span class="o">=</span> <span class="s1">''</span> <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">candidate</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'none'</span><span class="p">,</span> <span class="s1">'null'</span><span class="p">):</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s1">'load_</span><span class="si">{</span><span class="n">software</span><span class="si">}</span><span class="s1">'</span>
+
+    <span class="k">if</span> <span class="s1">'/'</span> <span class="ow">in</span> <span class="n">candidate</span> <span class="ow">or</span> <span class="n">candidate</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s1">'.sh'</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'Invalid load script name </span><span class="si">{</span><span class="n">candidate</span><span class="si">!r}</span><span class="s1">: give a file name '</span>
+            <span class="sa">f</span><span class="s1">'without a directory or the ".sh" extension.'</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">candidate</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_resolve_load_script_pixi_exe</span><span class="p">(</span>
@@ -1694,6 +1743,7 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_write_load_script</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">load_script_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">login_env</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">pixi_exe</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -1765,10 +1815,10 @@
         <span class="n">compiler_tag</span> <span class="o">=</span> <span class="n">_sanitize_script_tag</span><span class="p">(</span><span class="n">toolchain_compiler</span><span class="p">)</span>
         <span class="n">mpi_tag</span> <span class="o">=</span> <span class="n">_sanitize_script_tag</span><span class="p">(</span><span class="n">toolchain_mpi</span><span class="p">)</span>
         <span class="n">script_path</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s1">'load_</span><span class="si">{</span><span class="n">software</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">machine_tag</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">compiler_tag</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">mpi_tag</span><span class="si">}</span><span class="s1">.sh'</span>
+            <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">load_script_name</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">machine_tag</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">compiler_tag</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">mpi_tag</span><span class="si">}</span><span class="s1">.sh'</span>
         <span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="n">script_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'load_</span><span class="si">{</span><span class="n">software</span><span class="si">}</span><span class="s1">.sh'</span>
+        <span class="n">script_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">load_script_name</span><span class="si">}</span><span class="s1">.sh'</span>
 
     <span class="n">template_text</span> <span class="o">=</span> <span class="p">(</span>
         <span class="n">resources</span><span class="o">.</span><span class="n">files</span><span class="p">(</span><span class="n">__package__</span><span class="p">)</span>
@@ -1815,6 +1865,7 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_write_load_scripts</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">load_script_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">login_env</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">pixi_exe</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -1862,6 +1913,7 @@
 
             <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">_write_load_script</span><span class="p">(</span>
+                    <span class="n">load_script_name</span><span class="o">=</span><span class="n">load_script_name</span><span class="p">,</span>
                     <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">,</span>
                     <span class="n">login_env</span><span class="o">=</span><span class="n">login_env</span><span class="p">,</span>
                     <span class="n">pixi_exe</span><span class="o">=</span><span class="n">pixi_exe</span><span class="p">,</span>
@@ -1884,6 +1936,7 @@
             <span class="n">combined_spack</span> <span class="o">+=</span> <span class="n">software_setup</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span>
         <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="n">_write_load_script</span><span class="p">(</span>
+                <span class="n">load_script_name</span><span class="o">=</span><span class="n">load_script_name</span><span class="p">,</span>
                 <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">,</span>
                 <span class="n">login_env</span><span class="o">=</span><span class="n">login_env</span><span class="p">,</span>
                 <span class="n">pixi_exe</span><span class="o">=</span><span class="n">pixi_exe</span><span class="p">,</span>

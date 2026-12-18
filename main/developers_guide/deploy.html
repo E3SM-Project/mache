@@ -220,7 +220,9 @@ That file is target-owned and is not generated from a package template.</p>
 <dt><code class="docutils literal notranslate"><span class="pre">load.sh.j2</span></code></dt><dd><p>Package-owned template used by <code class="docutils literal notranslate"><span class="pre">run.py</span></code> to create final
 <code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;*.sh</span></code> scripts in the target repo
 (toolchain-specific form:
-<code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;_&lt;machine&gt;_&lt;compiler&gt;_&lt;mpi&gt;.sh</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;_&lt;machine&gt;_&lt;compiler&gt;_&lt;mpi&gt;.sh</span></code>, where
+<code class="docutils literal notranslate"><span class="pre">project.load_script_name</span></code> or a hook’s
+<code class="docutils literal notranslate"><span class="pre">runtime[&quot;project&quot;][&quot;load_script_name&quot;]</span></code> can replace <code class="docutils literal notranslate"><span class="pre">load_&lt;software&gt;</span></code>).</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">mache/spack/templates/spack_install.bash.j2</span></code></dt><dd><p>Template shared with <code class="docutils literal notranslate"><span class="pre">mache.spack.make_spack_env</span></code>, rendered by
 <code class="docutils literal notranslate"><span class="pre">mache.spack.install</span></code> into a Spack build script under <code class="docutils literal notranslate"><span class="pre">deploy_tmp/spack/</span></code>.
