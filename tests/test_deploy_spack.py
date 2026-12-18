@@ -465,3 +465,94 @@ def test_install_spack_env_expands_tmpdir(tmp_path: Path, monkeypatch):
     assert not (tmp_path / '$MACHE_TEST_SCRATCH').exists()
     script = tmp_path / 'deploy_tmp/spack/build_demo_gnu_openmpi.bash'
     assert f'export TMPDIR={expanded}' in script.read_text()
+
+
+def _software_ctx(tmp_path: Path, *, reuse_existing: bool) -> DeployContext:
+    args = argparse.Namespace(
+        spack_path=str(tmp_path / 'spack'), deploy_spack=True, no_spack=False
+    )
+    ctx = _ctx(
+        tmp_path,
+        args=args,
+        config={
+            'spack': {
+                'supported': True,
+                'software': {'supported': True},
+            }
+        },
+        runtime={
+            'spack': {'software': {'reuse_existing': reuse_existing}},
+        },
+    )
+    ctx.machine_config.read_dict(
+        {'deploy': {'software_compiler': 'gnu', 'mpi_gnu': 'openmpi'}}
+    )
+    return ctx
+
+
+def _fake_software_install(monkeypatch) -> list[str]:
+    installed: list[str] = []
+    monkeypatch.setattr(
+        deploy_spack, '_render_spack_specs', lambda **_kwargs: ['cmake']
+    )
+    monkeypatch.setattr(
+        deploy_spack,
+        '_write_mache_spack_env_yaml',
+        lambda **_kwargs: 'spack.yaml',
+    )
+    monkeypatch.setattr(deploy_spack, '_load_spack_pins', lambda **_kw: {})
+    monkeypatch.setattr(
+        deploy_spack,
+        '_install_spack_env',
+        lambda **kwargs: installed.append(kwargs['env_name']),
+    )
+    return installed
+
+
+def test_deploy_software_env_reuses_existing_when_asked(
+    tmp_path: Path, monkeypatch
+):
+    ctx = _software_ctx(tmp_path, reuse_existing=True)
+    env_dir = tmp_path / 'spack' / 'var' / 'spack' / 'environments'
+    (env_dir / 'demo_software').mkdir(parents=True)
+    installed = _fake_software_install(monkeypatch)
+
+    result = deploy_spack.deploy_spack_software_env(
+        ctx=ctx, log_filename='deploy.log', quiet=True
+    )
+
+    assert installed == []
+    assert result is not None
+    assert result.env_name == 'demo_software'
+    assert result.view_path == str(
+        env_dir / 'demo_software' / '.spack-env' / 'view'
+    )
+
+
+def test_deploy_software_env_creates_missing_env_when_reusing(
+    tmp_path: Path, monkeypatch
+):
+    ctx = _software_ctx(tmp_path, reuse_existing=True)
+    installed = _fake_software_install(monkeypatch)
+
+    result = deploy_spack.deploy_spack_software_env(
+        ctx=ctx, log_filename='deploy.log', quiet=True
+    )
+
+    assert installed == ['demo_software']
+    assert result is not None
+
+
+def test_deploy_software_env_recreates_existing_by_default(
+    tmp_path: Path, monkeypatch
+):
+    ctx = _software_ctx(tmp_path, reuse_existing=False)
+    env_dir = tmp_path / 'spack' / 'var' / 'spack' / 'environments'
+    (env_dir / 'demo_software').mkdir(parents=True)
+    installed = _fake_software_install(monkeypatch)
+
+    deploy_spack.deploy_spack_software_env(
+        ctx=ctx, log_filename='deploy.log', quiet=True
+    )
+
+    assert installed == ['demo_software']

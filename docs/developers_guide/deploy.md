@@ -123,7 +123,9 @@ That file is target-owned and is not generated from a package template.
 : Package-owned template used by `run.py` to create final
   `load_<software>*.sh` scripts in the target repo
   (toolchain-specific form:
-  `load_<software>_<machine>_<compiler>_<mpi>.sh`).
+  `load_<software>_<machine>_<compiler>_<mpi>.sh`, where
+  `project.load_script_name` or a hook's
+  `runtime["project"]["load_script_name"]` can replace `load_<software>`).
 
 `mache/spack/templates/spack_install.bash.j2`
 : Template shared with `mache.spack.make_spack_env`, rendered by

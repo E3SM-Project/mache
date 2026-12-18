@@ -28,6 +28,13 @@ project:
   #   - an explicit shared path to export a different location
   branch_path: null
 
+  # Optional: the name of the generated load scripts, without ".sh"
+  # ("load_<software>" by default).  Toolchain-specific load scripts append
+  # "_<machine>_<compiler>_<mpi>".  A hook can set
+  # runtime["project"]["load_script_name"] instead, for example to give a
+  # variant of the Spack environments load scripts of its own.
+  load_script_name: null
+
   # Machine name selection.
   # Priority order in `mache deploy run`:
   #   1. CLI --machine
@@ -248,6 +255,13 @@ spack:
     # Optional override for the environment name.
     # Default: "<software>_software"
     env_name: null
+
+    # Whether a --deploy-spack run loads an existing software environment as
+    # it is, rather than recreating it.  It is still created if it is missing.
+    # A hook that deploys a variant of the library environments can set this
+    # in runtime["spack"]["software"] so the shared software environment is
+    # left alone.
+    reuse_existing: false
 
   # Base path for the spack checkout used for deployment.
   # If it does not exist, mache will clone Spack there.  Use a new path for
