@@ -40,14 +40,14 @@ A package in `e3sm` shadows the upstream package of the same name. Each
 ```yaml
 spack:
   git: https://github.com/spack/spack.git
-  tag: v1.2.2
+  tag: v1.2.3
 repos:
   e3sm:
     git: https://github.com/E3SM-Project/e3sm-spack-packages.git
-    tag: v2026.06.3
+    tag: v2026.10.0
   builtin:
     git: https://github.com/spack/spack-packages.git
-    tag: v2026.06.0
+    tag: v2026.10.1
 ```
 
 Each entry names exactly one of `tag`, `commit` or `branch`. To build against
