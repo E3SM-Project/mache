@@ -2,6 +2,7 @@ import os
 import warnings
 from configparser import ConfigParser
 
+from mache.parallel.flux import FLUX_JOB_ENV_VAR, FluxSystem
 from mache.parallel.login import LoginSystem
 from mache.parallel.memory import (
     MemoryCapSupport as MemoryCapSupport,
@@ -25,6 +26,7 @@ from mache.parallel.system import ParallelSystem
 JOB_ENV_VARS = {
     'slurm': 'SLURM_JOB_ID',
     'pbs': 'PBS_JOBID',
+    'flux': FLUX_JOB_ENV_VAR,
 }
 
 
@@ -56,6 +58,8 @@ def get_parallel_system(config: ConfigParser) -> ParallelSystem:
         return SlurmSystem(config)
     elif system == 'pbs':
         return PbsSystem(config)
+    elif system == 'flux':
+        return FluxSystem(config)
     elif system == 'single_node':
         return SingleNodeSystem(config)
     elif system == 'login':
