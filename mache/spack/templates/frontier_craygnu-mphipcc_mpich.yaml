@@ -134,7 +134,7 @@ spack:
         - craype/2.7.36
         - libfabric/2.3.1
         - craype-accel-amd-gfx90a
-        - rocm/7.2.0
+        - rocm/7.1.1
         extra_attributes:
           # this needs to be here for gcc because the gcc pacakge looks here
           # rather than below in the compilers section
