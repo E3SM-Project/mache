@@ -4,6 +4,10 @@
     "url": "/mache/main/"
   },
   {
+    "version": "5.8.0",
+    "url": "/mache/5.8.0/"
+  },
+  {
     "version": "5.7.0",
     "url": "/mache/5.7.0/"
   },
