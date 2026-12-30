@@ -1,4 +1,4 @@
-{%- set compiler = "intel-oneapi-compilers@2023.2.1" %}
+{%- set compiler = "intel-oneapi-compilers@2025.2.0" %}
 {%- set mpi = "mvapich2@2.3.7" %}
 
 spack:
@@ -91,7 +91,7 @@ spack:
       externals:
       - spec: {{ mpi }}~cuda~debug+regcache+wrapperrpath ch3_rank_bits=32 file_systems=lustre,nfs,ufs
           process_managers=hydra threads=multiple
-        prefix: /usr/tce/packages/mvapich2/mvapich2-2.3.7-intel-2023.2.1-magic
+        prefix: /usr/tce/packages/mvapich2/mvapich2-2.3.7-intel-2025.2.0-magic
         modules:
         - mvapich2/2.3.7
         - mvapich2-tce/2.3.7
@@ -99,15 +99,15 @@ spack:
     intel-oneapi-compilers:
       externals:
       - spec: {{ compiler }}
-        prefix: /usr/tce/packages/intel/intel-2023.2.1-magic
+        prefix: /usr/tce/packages/intel/intel-2025.2.0-magic
         extra_attributes:
           compilers:
-            c: /usr/tce/packages/intel/intel-2023.2.1-magic/bin/icx
-            cxx: /usr/tce/packages/intel/intel-2023.2.1-magic/bin/icpx
-            fortran: /usr/tce/packages/intel/intel-2023.2.1-magic/bin/ifx
+            c: /usr/tce/packages/intel/intel-2025.2.0-magic/bin/icx
+            cxx: /usr/tce/packages/intel/intel-2025.2.0-magic/bin/icpx
+            fortran: /usr/tce/packages/intel/intel-2025.2.0-magic/bin/ifx
         modules:
         - StdEnv
-        - intel/2023.2.1-magic
+        - intel/2025.2.0-magic
       buildable: false
     gcc:
       externals:
